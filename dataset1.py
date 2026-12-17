@@ -254,7 +254,13 @@ def render_insight(text: str):
 # ==============================================================================
 @st.cache_data(show_spinner="Memuat data Fresh Market Analytics...")
 def load_all_data():
-    base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+    script_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+    
+    # Otomatis cek di folder utama ATAU di dalam subfolder output_artifacts
+    if os.path.exists(os.path.join(script_dir, "output_artifacts", "clean_households_clustered.csv")):
+        base_dir = os.path.join(script_dir, "output_artifacts")
+    else:
+        base_dir = script_dir
 
     hh = pd.read_csv(os.path.join(base_dir, "clean_households_clustered.csv"))
     weekly = pd.read_csv(os.path.join(base_dir, "weekly_trends.csv"))
