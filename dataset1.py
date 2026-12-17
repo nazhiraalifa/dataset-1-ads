@@ -306,22 +306,23 @@ if page == "1. Executive Overview":
             )
 
             fig_donut = px.pie(
-    seg_rev,
-    names="segment_name",   # sesuaikan dengan nama kolom segmenmu
-    values="total_revenue", # sesuaikan dengan nama kolom omzetmu
-    hole=0.5,
-    color="segment_name",   # sesuaikan dengan nama kolom segmenmu
-    hover_data=["n_households", "avg_basket"]
-)
-
-fig_donut.update_traces(
-    hovertemplate=(
-        "<b>%{label}</b><br>"
-        "Total Penjualan: $%{value:,.2f} (%{percent})<br>"
-        "Jumlah Rumah Tangga: %{customdata[0][0]:,}<br>"
-        "Rata-rata Keranjang: $%{customdata[0][1]:.2f}<extra></extra>"
-    )
-)
+                seg_rev,
+                names="segment_name",
+                values="total_sales",
+                hole=0.55,
+                color="segment_name",
+                color_discrete_map=seg_color_map,
+                hover_data={"n_households": ":,", "avg_basket": ":$.2f"}
+            )
+            fig_donut.update_traces(
+                textposition="inside",
+                textinfo="percent",
+                hovertemplate="<b>%{label}</b><br>Omzet: $%{value:,.0f} (%{percent})<br>Rumah Tangga: %{customdata[0][0]:,}<extra></extra>"
+            )
+            fig_donut.update_layout(
+                legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5)
+            )
+            style_plotly(fig_donut, height=415)
             fig_donut.update_layout(
                 legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5)
             )
