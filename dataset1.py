@@ -1,5 +1,4 @@
 import os
-import joblib
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -7,312 +6,472 @@ import plotly.graph_objects as go
 import streamlit as st
 
 # ==============================================================================
-# KONFIGURASI HALAMAN & STYLE
+# KONFIGURASI HALAMAN
 # ==============================================================================
 st.set_page_config(
-    page_title="Retail Grocery Analytics — Complete Journey",
-    page_icon="🛒",
+    page_title="Fresh Market Analytics",
+    page_icon="🌿",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="collapsed",
 )
 
-# Sedikit sentuhan CSS agar kartu & KPI terlihat rapi dan modern
+# ==============================================================================
+# PALET WARNA & STYLING CSS KUSTOM
+# ==============================================================================
+SEGMENT_PALETTE = ["#2D6A4F", "#E9C46A", "#E76F51", "#264653"]
+
+GREEN_CREAM_SCALE = [
+    [0.0, "#F6F8F6"],
+    [0.35, "#D8E8D8"],
+    [0.70, "#52B788"],
+    [1.0, "#1B4332"],
+]
+
 st.markdown(
     """
     <style>
+        /* Sembunyikan sidebar sepenuhnya */
+        [data-testid="stSidebar"],
+        [data-testid="collapsedControl"] {
+            display: none !important;
+        }
+
+        /* Latar belakang gradasi warm off-white ke soft sage */
+        .stApp {
+            background: linear-gradient(180deg, #F6F8F6 0%, #ECF1EC 100%);
+        }
+
         .block-container {
-            padding-top: 1.5rem;
-            padding-bottom: 2rem;
+            padding-top: 1.25rem;
+            padding-bottom: 2.5rem;
+            max-width: 1400px;
         }
-        div[data-testid="stMetric"] {
-            background-color: #ffffff;
-            border: 1px solid #e6e9ef;
-            border-radius: 10px;
-            padding: 14px 18px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-        }
-        .prediction-card {
-            background: linear-gradient(135deg, #f4faf6 0%, #ffffff 100%);
-            border: 1px solid #cde5d5;
-            border-left: 5px solid #1b7837;
-            border-radius: 10px;
-            padding: 18px 22px;
+
+        /* Hero Banner gradasi hijau hutan */
+        .hero-banner {
+            background: linear-gradient(135deg, #132A13 0%, #1B4332 50%, #2D6A4F 100%);
+            color: #FFFFFF;
+            padding: 1.45rem 1.9rem;
+            border-radius: 18px;
+            box-shadow: 0 8px 24px rgba(19, 42, 19, 0.14);
             margin-bottom: 1rem;
         }
-        .prediction-card h3 {
-            margin: 0 0 6px 0;
-            color: #145a28;
+        .hero-banner h1 {
+            margin: 0;
+            font-size: 1.85rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: #FFFFFF;
         }
-        .prediction-card p {
-            margin: 4px 0;
-            color: #2f3e46;
+        .hero-banner p {
+            margin: 0.35rem 0 0 0;
             font-size: 0.95rem;
+            color: #D8F3DC;
+        }
+
+        /* Tombol Popover Filter di pojok kanan atas */
+        div[data-testid="stPopover"] > button {
+            background-color: #FFFFFF;
+            border: 1px solid #C8D6C8;
+            border-radius: 12px;
+            color: #1B4332;
+            font-weight: 600;
+            padding: 0.55rem 1rem;
+            box-shadow: 0 4px 12px rgba(27, 67, 50, 0.08);
+            width: 100%;
+            margin-top: 1.3rem;
+        }
+        div[data-testid="stPopover"] > button:hover {
+            border-color: #2D6A4F;
+            background-color: #F0F6F1;
+        }
+
+        /* Styling navigasi st.tabs horizontal */
+        .stTabs [data-baseweb="tab-list"] {
+            gap: 8px;
+            background-color: rgba(255, 255, 255, 0.72);
+            padding: 6px;
+            border-radius: 14px;
+            border: 1px solid #DCE5DC;
+            margin-bottom: 1.1rem;
+        }
+        .stTabs [data-baseweb="tab"] {
+            height: 42px;
+            border-radius: 10px;
+            padding: 0 18px;
+            font-weight: 600;
+            font-size: 0.92rem;
+            color: #264653;
+            background-color: transparent;
+            border: none;
+        }
+        .stTabs [aria-selected="true"] {
+            background-color: #1B4332 !important;
+            color: #FFFFFF !important;
+            box-shadow: 0 3px 10px rgba(27, 67, 50, 0.22);
+        }
+        .stTabs [data-baseweb="tab-highlight"] {
+            display: none;
+        }
+
+        /* Kartu grafik putih bersih */
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            background-color: rgba(255, 255, 255, 0.94);
+            border: 1px solid #DCE5DC !important;
+            border-radius: 16px !important;
+            box-shadow: 0 4px 16px rgba(19, 42, 19, 0.04);
+            padding: 0.45rem 0.65rem;
+        }
+
+        /* KPI Cards kustom */
+        .kpi-card {
+            background: #FFFFFF;
+            border-radius: 16px;
+            padding: 1.15rem 1.35rem;
+            border: 1px solid #E1EAE1;
+            border-top: 4px solid var(--accent, #2D6A4F);
+            box-shadow: 0 4px 14px rgba(19, 42, 19, 0.05);
+            transition: transform 0.18s ease, box-shadow 0.18s ease;
+            margin-bottom: 0.85rem;
+        }
+        .kpi-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 22px rgba(19, 42, 19, 0.09);
+        }
+        .kpi-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #52796F;
+            margin-bottom: 0.35rem;
+        }
+        .kpi-value {
+            font-size: 1.75rem;
+            font-weight: 700;
+            color: #132A13;
+            line-height: 1.15;
+        }
+        .kpi-sub {
+            font-size: 0.82rem;
+            color: #6B7280;
+            margin-top: 0.35rem;
+        }
+
+        /* Kotak Insight / Key Takeaway */
+        .insight-box {
+            background: linear-gradient(135deg, #FFFFFF 0%, #F1F7F2 100%);
+            border-left: 5px solid #2D6A4F;
+            border-top: 1px solid #D8E6D9;
+            border-right: 1px solid #D8E6D9;
+            border-bottom: 1px solid #D8E6D9;
+            border-radius: 12px;
+            padding: 0.95rem 1.25rem;
+            margin-top: 0.6rem;
+            margin-bottom: 1rem;
+            color: #1F2937;
+            font-size: 0.93rem;
+            line-height: 1.5;
+        }
+        .insight-box strong {
+            color: #1B4332;
+        }
+
+        /* Kartu Prediksi Simulator */
+        .pred-card {
+            background: linear-gradient(135deg, #F0F7F2 0%, #FFFFFF 100%);
+            border: 1px solid #B7E4C7;
+            border-left: 6px solid #2D6A4F;
+            border-radius: 16px;
+            padding: 1.25rem 1.5rem;
+            box-shadow: 0 4px 14px rgba(19, 42, 19, 0.05);
+            margin-bottom: 1rem;
+        }
+        .pred-card h3 {
+            margin: 0 0 0.4rem 0;
+            color: #132A13;
+        }
+        .pred-card p {
+            margin: 0.25rem 0;
+            color: #264653;
+            font-size: 0.94rem;
         }
     </style>
     """,
-    unsafe_allow_html=True
+    unsafe_allow_html=True,
 )
 
-# Palet warna konsisten antar grafik
-SEGMENT_COLORS = [
-    "#1b7837",  # Hijau tua
-    "#2b8cbe",  # Biru laut
-    "#e69f00",  # Amber
-    "#d95f02",  # Oranye terakota
-    "#7570b3",  # Ungu lembut
-    "#66a61e"   # Hijau zaitun
-]
 
-GREEN_CREAM_SCALE = [
-    [0.0, "#f7f4e9"],
-    [0.35, "#d9f0d3"],
-    [0.7, "#5aae61"],
-    [1.0, "#1b7837"]
-]
+# ==============================================================================
+# FUNGSI BANTU
+# ==============================================================================
+def fmt_currency_short(val: float) -> str:
+    """Format angka uang menjadi ringkas ($M / $K)."""
+    abs_val = abs(val)
+    if abs_val >= 1_000_000:
+        return f"${val / 1_000_000:.2f}M"
+    if abs_val >= 1_000:
+        return f"${val / 1_000:.1f}K"
+    return f"${val:,.0f}"
 
-def style_plotly(fig, height=400, margin=None):
-    """Menerapkan tema transparan agar grafik menyatu mulus dengan kartu putih."""
+
+def style_plotly(fig, height=390, margin=None):
+    """Latar transparan agar grafik menyatu mulus dengan kartu putih."""
     if margin is None:
-        margin = dict(l=20, r=20, t=45, b=20)
+        margin = dict(l=18, r=18, t=42, b=18)
     fig.update_layout(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         height=height,
         margin=margin,
-        font=dict(family="Inter, sans-serif", size=12, color="#1f2937"),
-        hoverlabel=dict(bgcolor="white", font_size=12, font_family="Inter, sans-serif")
+        font=dict(family="Inter, sans-serif", size=12, color="#1F2937"),
+        hoverlabel=dict(bgcolor="#FFFFFF", font_size=12, font_family="Inter, sans-serif"),
     )
-    fig.update_xaxes(showgrid=True, gridcolor="rgba(0,0,0,0.06)", zeroline=False)
-    fig.update_yaxes(showgrid=True, gridcolor="rgba(0,0,0,0.06)", zeroline=False)
+    fig.update_xaxes(showgrid=True, gridcolor="rgba(19,42,19,0.06)", zeroline=False)
+    fig.update_yaxes(showgrid=True, gridcolor="rgba(19,42,19,0.06)", zeroline=False)
     return fig
 
 
-# ==============================================================================
-# DATA & MODEL LOADER
-# ==============================================================================
-def resolve_data_dir():
-    """Mencari folder output_artifacts secara otomatis."""
-    candidates = [
-        "./output_artifacts",
-        ".",
-        "./data",
-        "/content/drive/MyDrive/Dataset 1/output_artifacts"
-    ]
-    for path in candidates:
-        if os.path.exists(os.path.join(path, "clean_households_clustered.csv")):
-            return path
-    return "./output_artifacts"
+def render_kpi_card(label: str, value: str, sub: str, accent: str = "#2D6A4F"):
+    st.markdown(
+        f"""
+        <div class="kpi-card" style="--accent: {accent};">
+            <div class="kpi-label">{label}</div>
+            <div class="kpi-value">{value}</div>
+            <div class="kpi-sub">{sub}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
-@st.cache_data(show_spinner="Memuat dataset analitik...")
-def load_datasets(data_dir):
-    hh = pd.read_csv(os.path.join(data_dir, "clean_households_clustered.csv"))
-    weekly = pd.read_csv(os.path.join(data_dir, "weekly_trends.csv"))
-    prod_mix = pd.read_csv(os.path.join(data_dir, "segment_product_mix.csv"))
-    camp_mat = pd.read_csv(os.path.join(data_dir, "segment_campaign_matrix.csv"))
+def render_insight(text: str):
+    st.markdown(f'<div class="insight-box">💡 <strong>Key Takeaway:</strong> {text}</div>', unsafe_allow_html=True)
+
+
+# ==============================================================================
+# LOAD DATA (DENGAN @st.cache_data)
+# ==============================================================================
+@st.cache_data(show_spinner="Memuat data Fresh Market Analytics...")
+def load_all_data():
+    base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+
+    hh = pd.read_csv(os.path.join(base_dir, "clean_households_clustered.csv"))
+    weekly = pd.read_csv(os.path.join(base_dir, "weekly_trends.csv"))
+    prod_mix = pd.read_csv(os.path.join(base_dir, "segment_product_mix.csv"))
+    camp_mat = pd.read_csv(os.path.join(base_dir, "segment_campaign_matrix.csv"))
 
     hh["household_id"] = hh["household_id"].astype(str)
-    for col in ["age", "income", "household_comp", "dominant_dept", "segment_name"]:
-        if col in hh.columns:
-            hh[col] = hh[col].fillna("Unknown").astype(str)
+    hh["segment_name"] = hh["segment_name"].fillna("Unknown").astype(str)
+    weekly["segment_name"] = weekly["segment_name"].fillna("Unknown").astype(str)
+    prod_mix["segment_name"] = prod_mix["segment_name"].fillna("Unknown").astype(str)
+    prod_mix["department"] = prod_mix["department"].fillna("UNKNOWN").astype(str)
+    prod_mix["brand"] = prod_mix["brand"].fillna("National").astype(str)
+    camp_mat["segment_name"] = camp_mat["segment_name"].fillna("Unknown").astype(str)
+    camp_mat["campaign_type"] = camp_mat["campaign_type"].fillna("Unknown").astype(str)
 
     return hh, weekly, prod_mix, camp_mat
 
 
-@st.cache_resource(show_spinner=False)
-def load_models(data_dir):
-    scaler_path = os.path.join(data_dir, "scaler.pkl")
-    kproto_path = os.path.join(data_dir, "kproto_model.pkl")
-    meta_path = os.path.join(data_dir, "simulator_meta.pkl")
-
-    scaler = joblib.load(scaler_path) if os.path.exists(scaler_path) else None
-    kproto = joblib.load(kproto_path) if os.path.exists(kproto_path) else None
-    meta = joblib.load(meta_path) if os.path.exists(meta_path) else None
-    return scaler, kproto, meta
-
-
-def get_best_campaign_for_segment(camp_mat, segment_name):
-    sub = camp_mat[camp_mat["segment_name"] == segment_name]
-    if sub.empty:
-        return "Type A", 0.0
-    best_row = sub.sort_values("redemption_rate", ascending=False).iloc[0]
-    return str(best_row["campaign_type"]), float(best_row["redemption_rate"])
-
-
-# ==============================================================================
-# SIDEBAR: NAVIGASI & FILTER GLOBAL
-# ==============================================================================
-st.sidebar.title("🛒 Retail Analytics")
-st.sidebar.caption("Complete Journey — Final Project ADS")
-
-default_dir = resolve_data_dir()
-with st.sidebar.expander("⚙️ Lokasi File Artefak", expanded=False):
-    data_dir = st.text_input("Path Folder CSV & PKL", value=default_dir)
-
 try:
-    hh_df, weekly_df, prod_mix_df, camp_mat_df = load_datasets(data_dir)
-    scaler_model, kproto_model, sim_meta = load_models(data_dir)
-except FileNotFoundError as e:
+    hh_df, weekly_df, prod_mix_df, camp_mat_df = load_all_data()
+except FileNotFoundError as exc:
     st.error(
-        f"File artefak tidak ditemukan di `{data_dir}`. "
-        "Pastikan file `clean_households_clustered.csv`, `weekly_trends.csv`, "
-        "`segment_product_mix.csv`, dan `segment_campaign_matrix.csv` berada di folder tersebut."
+        f"File CSV tidak ditemukan di direktori yang sama dengan `app.py`: {exc}\n\n"
+        "Pastikan 4 file berikut berada sejajar dengan `app.py`: "
+        "`clean_households_clustered.csv`, `weekly_trends.csv`, "
+        "`segment_product_mix.csv`, dan `segment_campaign_matrix.csv`."
     )
     st.stop()
 
-st.sidebar.divider()
-page = st.sidebar.radio(
-    "Navigasi Halaman",
-    [
-        "1. Executive Overview",
-        "2. Segment Explorer & Product Mix",
-        "3. Campaign & Coupon Deep-Dive",
-        "4. What-If Targeting & Household Simulator"
-    ]
-)
-
-st.sidebar.divider()
-st.sidebar.subheader("Filter Global")
-
 all_segments = sorted(hh_df["segment_name"].unique().tolist())
-selected_segments = st.sidebar.multiselect(
-    "Pilih Segmen Pelanggan",
-    options=all_segments,
-    default=all_segments
-)
+all_camp_types = sorted(camp_mat_df["campaign_type"].unique().tolist())
 
-all_camp_types = sorted(camp_mat_df["campaign_type"].dropna().unique().tolist())
-selected_camp_types = st.sidebar.multiselect(
-    "Pilih Tipe Kampanye",
-    options=all_camp_types,
-    default=all_camp_types
-)
-
-if not selected_segments:
-    st.warning("Pilih minimal satu segmen pelanggan pada Filter Global di sidebar.")
-    st.stop()
-
-# Data terfilter global
-hh_filt = hh_df[hh_df["segment_name"].isin(selected_segments)].copy()
-prod_filt = prod_mix_df[prod_mix_df["segment_name"].isin(selected_segments)].copy()
-camp_filt = camp_mat_df[
-    (camp_mat_df["segment_name"].isin(selected_segments)) &
-    (camp_mat_df["campaign_type"].isin(selected_camp_types))
-].copy()
-
-# Map warna tetap per segmen
 seg_color_map = {
-    seg: SEGMENT_COLORS[i % len(SEGMENT_COLORS)]
+    seg: SEGMENT_PALETTE[i % len(SEGMENT_PALETTE)]
     for i, seg in enumerate(all_segments)
 }
 
 
 # ==============================================================================
-# HALAMAN 1 — EXECUTIVE OVERVIEW
+# HERO BANNER + POPOVER FILTER COMPACT
 # ==============================================================================
-if page == "1. Executive Overview":
-    st.title("📊 Executive Overview")
-    st.caption("Ringkasan performa penjualan ritel, tren mingguan, dan kontribusi omzet antar segmen pelanggan.")
+h_col1, h_col2 = st.columns([5.2, 1.1])
 
-    # Hitung baseline keseluruhan untuk indikator delta
-    base_sales = hh_df["monetary"].sum()
-    base_hh = hh_df["household_id"].nunique()
-    base_disc = hh_df["total_discount"].sum() / (hh_df["monetary"].sum() + hh_df["total_discount"].sum())
-    base_red_rate = hh_df["redemption_rate"].mean()
+with h_col1:
+    st.markdown(
+        """
+        <div class="hero-banner">
+            <h1>🌿 Fresh Market Analytics</h1>
+            <p>Segmentasi Pelanggan Ritel Grocery (K-Prototypes) &amp; Evaluasi Efektivitas Kampanye Promosi</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-    filt_sales = hh_filt["monetary"].sum()
-    filt_hh = hh_filt["household_id"].nunique()
-    filt_disc = hh_filt["total_discount"].sum() / max(hh_filt["monetary"].sum() + hh_filt["total_discount"].sum(), 1e-9)
-    filt_red_rate = hh_filt["redemption_rate"].mean()
+with h_col2:
+    with st.popover("⚙️ Filter Data", use_container_width=True):
+        st.markdown("**Filter Global Dashboard**")
+        selected_segments = st.multiselect(
+            "Segmen Pelanggan (`segment_name`)",
+            options=all_segments,
+            default=all_segments,
+        )
+        selected_campaigns = st.multiselect(
+            "Tipe Kampanye (`campaign_type`)",
+            options=all_camp_types,
+            default=all_camp_types,
+        )
 
-    # Delta: jika semua segmen dipilih, bandingkan paruh kedua vs paruh pertama tren mingguan untuk sales;
-    # jika sebagian segmen dipilih, tampilkan selisih terhadap baseline keseluruhan.
-    is_all_selected = len(selected_segments) == len(all_segments)
-    if is_all_selected and len(weekly_df) >= 4:
-        mid = len(weekly_df) // 2
-        h1_sales = weekly_df.iloc[:mid]["total_sales"].sum()
-        h2_sales = weekly_df.iloc[mid:]["total_sales"].sum()
-        sales_delta = f"{((h2_sales - h1_sales) / max(h1_sales, 1e-9)) * 100:+.1f}% (H2 vs H1)"
-        hh_delta = f"{hh_df['is_redeemer'].mean() * 100:.1f}% Redeemer"
-        disc_delta = f"Avg Basket ${hh_df['avg_basket_value'].mean():.2f}"
-        red_delta = f"{hh_df['n_coupons_redeemed'].sum():,} Kupon Ditebus"
-    else:
-        sales_delta = f"{(filt_sales / max(base_sales, 1e-9)) * 100:.1f}% dari Total"
-        hh_delta = f"{(filt_hh / max(base_hh, 1e-9)) * 100:.1f}% dari Total HH"
-        disc_delta = f"{(filt_disc - base_disc) * 100:+.2f} pp vs All"
-        red_delta = f"{(filt_red_rate - base_red_rate) * 100:+.2f} pp vs All"
+if not selected_segments:
+    st.warning("Pilih minimal 1 segmen pada tombol **⚙️ Filter Data** di pojok kanan atas.")
+    st.stop()
 
-    # 4 KPI Cards sejajar
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Total Penjualan", f"${filt_sales:,.0f}", delta=sales_delta)
-    k2.metric("Rumah Tangga Aktif", f"{filt_hh:,}", delta=hh_delta)
-    k3.metric("Rasio Diskon", f"{filt_disc * 100:.2f}%", delta=disc_delta, delta_color="off")
-    k4.metric("Avg Redemption Rate", f"{filt_red_rate * 100:.2f}%", delta=red_delta)
+if not selected_campaigns:
+    st.warning("Pilih minimal 1 tipe kampanye pada tombol **⚙️ Filter Data** di pojok kanan atas.")
+    st.stop()
 
-    st.write("")
+# Data terfilter global
+hh_filt = hh_df[hh_df["segment_name"].isin(selected_segments)].copy()
+weekly_filt = weekly_df[weekly_df["segment_name"].isin(selected_segments)].copy()
+prod_filt = prod_mix_df[prod_mix_df["segment_name"].isin(selected_segments)].copy()
+camp_filt = camp_mat_df[
+    (camp_mat_df["segment_name"].isin(selected_segments))
+    & (camp_mat_df["campaign_type"].isin(selected_campaigns))
+].copy()
 
-    # Grid 2 kolom: Tren Mingguan (kiri lebar) & Donut Omzet (kanan)
-    col_left, col_right = st.columns([1.45, 1])
+
+def best_campaign_for_segment(seg_name: str):
+    sub = camp_mat_df[camp_mat_df["segment_name"] == seg_name]
+    if sub.empty:
+        return "Type A", 0.0
+    best = sub.sort_values("redemption_rate", ascending=False).iloc[0]
+    return str(best["campaign_type"]), float(best["redemption_rate"])
+
+
+# ==============================================================================
+# NAVIGASI 4 TAB UTAMA
+# ==============================================================================
+tab1, tab2, tab3, tab4 = st.tabs([
+    "📊 Executive Overview",
+    "🧩 Segment Explorer & Product Mix",
+    "🎯 Campaign & Coupon Deep-Dive",
+    "⚡ What-If Targeting & Household Simulator",
+])
+
+# ==============================================================================
+# TAB 1 — EXECUTIVE OVERVIEW
+# ==============================================================================
+with tab1:
+    total_sales = hh_filt["monetary"].sum()
+    active_hh = hh_filt["household_id"].nunique()
+    total_baskets_w = weekly_filt["n_baskets"].sum()
+    total_disc_w = weekly_filt["total_discount"].sum()
+    total_sales_w = weekly_filt["sales_value"].sum()
+    disc_pct = (total_disc_w / max(total_sales_w, 1e-9)) * 100
+    avg_red_pct = hh_filt["redemption_rate"].mean() * 100
+    share_hh_pct = (active_hh / max(hh_df["household_id"].nunique(), 1)) * 100
+    redeemer_share_pct = hh_filt["is_redeemer"].mean() * 100
+
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        render_kpi_card(
+            "Total Penjualan",
+            fmt_currency_short(total_sales),
+            f"{total_baskets_w:,.0f} keranjang belanja",
+            accent="#2D6A4F",
+        )
+    with c2:
+        render_kpi_card(
+            "Rumah Tangga Aktif",
+            f"{active_hh:,}",
+            f"{share_hh_pct:.1f}% dari total populasi",
+            accent="#264653",
+        )
+    with c3:
+        render_kpi_card(
+            "Rasio Diskon vs Omzet",
+            f"{disc_pct:.2f}%",
+            f"Total diskon {fmt_currency_short(total_disc_w)}",
+            accent="#E9C46A",
+        )
+    with c4:
+        render_kpi_card(
+            "Rata-rata Redemption Rate",
+            f"{avg_red_pct:.2f}%",
+            f"{redeemer_share_pct:.1f}% rumah tangga redeemer",
+            accent="#E76F51",
+        )
+
+    col_left, col_right = st.columns([1.6, 1])
 
     with col_left:
         with st.container(border=True):
-            st.subheader("Tren Penjualan Mingguan")
-            metric_choice = st.radio(
-                "Metrik Tren",
-                ["total_sales", "total_baskets", "active_households"],
-                format_func=lambda x: {
-                    "total_sales": "Total Penjualan ($)",
-                    "total_baskets": "Jumlah Keranjang",
-                    "active_households": "Rumah Tangga Aktif"
-                }[x],
-                horizontal=True,
-                label_visibility="collapsed"
+            st.markdown("#### Tren Penjualan Mingguan")
+            weekly_agg = (
+                weekly_filt.groupby("week", as_index=False)
+                .agg(
+                    sales_value=("sales_value", "sum"),
+                    total_discount=("total_discount", "sum"),
+                    n_baskets=("n_baskets", "sum"),
+                )
+                .sort_values("week")
             )
 
             fig_trend = go.Figure()
             fig_trend.add_trace(
                 go.Scatter(
-                    x=weekly_df["week"],
-                    y=weekly_df[metric_choice],
+                    x=weekly_agg["week"],
+                    y=weekly_agg["sales_value"],
                     mode="lines",
+                    name="Penjualan Mingguan",
                     fill="tozeroy",
-                    line=dict(color="#1b7837", width=2.5),
-                    fillcolor="rgba(27, 120, 55, 0.14)",
-                    hovertemplate="<b>Minggu %{x}</b><br>Nilai: %{y:,.2f}<extra></extra>"
+                    line=dict(color="#2D6A4F", width=2.6),
+                    fillcolor="rgba(45, 106, 79, 0.14)",
+                    customdata=np.stack(
+                        [weekly_agg["n_baskets"], weekly_agg["total_discount"]], axis=-1
+                    ),
+                    hovertemplate=(
+                        "<b>Minggu %{x}</b><br>"
+                        "Penjualan: $%{y:,.0f}<br>"
+                        "Keranjang: %{customdata[0]:,.0f}<br>"
+                        "Total Diskon: $%{customdata[1]:,.0f}"
+                        "<extra></extra>"
+                    ),
                 )
             )
             fig_trend.update_layout(
                 xaxis=dict(
                     title="Minggu ke-",
-                    rangeslider=dict(visible=True, thickness=0.08)
+                    rangeslider=dict(visible=True, thickness=0.09),
                 ),
-                yaxis=dict(title=metric_choice.replace("_", " ").title())
+                yaxis=dict(title="Penjualan ($)"),
             )
             style_plotly(fig_trend, height=390)
             st.plotly_chart(fig_trend, use_container_width=True)
-            st.caption("Geser range slider di bawah sumbu X untuk melakukan zoom per kuartal (misal 13 minggu).")
 
     with col_right:
         with st.container(border=True):
-            st.subheader("Kontribusi Omzet per Segmen")
+            st.markdown("#### Kontribusi Omzet per Segmen")
             seg_rev = (
                 hh_filt.groupby("segment_name", as_index=False)
                 .agg(
                     total_sales=("monetary", "sum"),
-                    n_households=("household_id", "count"),
-                    avg_basket=("avg_basket_value", "mean")
+                    n_hh=("household_id", "count"),
+                    avg_basket=("avg_basket_value", "mean"),
                 )
                 .sort_values("total_sales", ascending=False)
             )
 
+            # Gunakan list untuk hover_data + hovertemplate agar bebas AttributeError di Plotly
             fig_donut = px.pie(
                 seg_rev,
                 names="segment_name",
                 values="total_sales",
-                hole=0.55,
+                hole=0.56,
                 color="segment_name",
                 color_discrete_map=seg_color_map,
-                custom_data=["n_households", "avg_basket"]
+                hover_data=["n_hh", "avg_basket"],
             )
             fig_donut.update_traces(
                 textposition="inside",
@@ -323,725 +482,1687 @@ if page == "1. Executive Overview":
                     "Rumah Tangga: %{customdata[0][0]:,}<br>"
                     "Avg Basket: $%{customdata[0][1]:,.2f}"
                     "<extra></extra>"
+                ),
+            )
+            fig_donut.update_layout(
+                legend=dict(
+                    orientation="h",
+                    yanchor="bottom",
+                    y=-0.22,
+                    xanchor="center",
+                    x=0.5,
                 )
             )
-            fig_donut.update_layout(
-                legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5)
-            )
-            style_plotly(fig_donut, height=415)
-            fig_donut.update_layout(
-                legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5)
-            )
-            style_plotly(fig_donut, height=415)
-            fig_donut.update_layout(
-                legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5)
-            )
-            style_plotly(fig_donut, height=415)
-            donut_event = st.plotly_chart(
-                fig_donut,
-                use_container_width=True,
-                on_select="rerun",
-                key="overview_donut"
-            )
-            st.caption("Klik irisan donut untuk memfilter tabel ringkasan di bawah, atau klik legend untuk isolasi segmen.")
+            style_plotly(fig_donut, height=390)
+            st.plotly_chart(fig_donut, use_container_width=True)
 
-    # Tabel Ringkasan Segmen (reaktif terhadap klik di Donut Chart)
-    clicked_segments = []
-    if donut_event and donut_event.get("selection", {}).get("points"):
-        for pt in donut_event["selection"]["points"]:
-            lbl = pt.get("label")
-            if lbl:
-                clicked_segments.append(lbl)
-
-    table_source = hh_filt[hh_filt["segment_name"].isin(clicked_segments)] if clicked_segments else hh_filt
-
-    with st.container(border=True):
-        header_txt = (
-            f"Ringkasan Metrik Segmen — Terpilih: {', '.join(clicked_segments)}"
-            if clicked_segments else "Ringkasan Metrik per Segmen"
-        )
-        st.subheader(header_txt)
-        summary_tbl = (
-            table_source.groupby("segment_name", as_index=False)
-            .agg(
-                Households=("household_id", "count"),
-                Total_Sales=("monetary", "sum"),
-                Median_Monetary=("monetary", "median"),
-                Median_Freq=("frequency", "median"),
-                Median_Recency=("recency_days", "median"),
-                Avg_Basket=("avg_basket_value", "mean"),
-                Avg_Disc_Ratio=("disc_ratio", "mean"),
-                Redeemer_Pct=("is_redeemer", "mean")
-            )
-        )
-        summary_tbl["Avg_Disc_Ratio"] = summary_tbl["Avg_Disc_Ratio"] * 100
-        summary_tbl["Redeemer_Pct"] = summary_tbl["Redeemer_Pct"] * 100
-
-        st.dataframe(
-            summary_tbl,
-            use_container_width=True,
-            hide_index=True,
-            column_config={
-                "segment_name": "Segmen",
-                "Total_Sales": st.column_config.NumberColumn("Total Sales", format="$%,.0f"),
-                "Median_Monetary": st.column_config.NumberColumn("Med. Monetary", format="$%,.0f"),
-                "Avg_Basket": st.column_config.NumberColumn("Avg Basket", format="$%.2f"),
-                "Avg_Disc_Ratio": st.column_config.NumberColumn("Avg Diskon (%)", format="%.2f%%"),
-                "Redeemer_Pct": st.column_config.NumberColumn("Redeemer (%)", format="%.1f%%")
-            }
-        )
+    # Insight dinamis Tab 1
+    top_seg_row = seg_rev.iloc[0]
+    top_seg_share = (top_seg_row["total_sales"] / max(total_sales, 1e-9)) * 100
+    peak_week_row = weekly_agg.sort_values("sales_value", ascending=False).iloc[0]
+    render_insight(
+        f"Segmen <b>{top_seg_row['segment_name']}</b> menyumbang <b>{top_seg_share:.1f}%</b> "
+        f"({fmt_currency_short(top_seg_row['total_sales'])}) dari total penjualan terfilter. "
+        f"Puncak penjualan tercatat pada <b>Minggu ke-{int(peak_week_row['week'])}</b> "
+        f"({fmt_currency_short(peak_week_row['sales_value'])}); fokuskan retensi pada segmen inti sembari menjaga efisiensi diskon di luar periode puncak."
+    )
 
 
 # ==============================================================================
-# HALAMAN 2 — SEGMENT EXPLORER & PRODUCT MIX
+# TAB 2 — SEGMENT EXPLORER & PRODUCT MIX
 # ==============================================================================
-elif page == "2. Segment Explorer & Product Mix":
-    st.title("🧭 Segment Explorer & Product Mix")
-    st.caption("Eksplorasi distribusi klaster dalam ruang PCA/RFM, perbandingan head-to-head antar segmen, dan preferensi produk.")
-
-    axis_options = {
+with tab2:
+    axis_map = {
         "pca_1": "PCA 1",
         "pca_2": "PCA 2",
         "pca_3": "PCA 3",
         "recency_days": "Recency (Hari)",
         "frequency": "Frequency (Baskets)",
         "monetary": "Monetary ($)",
-        "avg_basket_value": "Avg Basket Value ($)",
-        "disc_ratio": "Rasio Diskon",
-        "redemption_rate": "Redemption Rate",
-        "private_brand_ratio": "Private Brand Ratio"
     }
-    available_axes = [k for k in axis_options if k in hh_filt.columns]
+    axis_keys = [k for k in axis_map if k in hh_filt.columns]
 
-    # Baris 1: Scatter Plot 2D/3D + Radar Chart
-    col_sc, col_rad = st.columns([1.3, 1])
+    # Baris 1: Peta Klaster 2D/3D + Radar Chart
+    col_sc, col_rad = st.columns([1.25, 1])
 
     with col_sc:
         with st.container(border=True):
-            st.subheader("Scatter Plot Klaster (2D / 3D)")
-            c1, c2, c3, c4 = st.columns([1, 1, 1, 0.9])
-            x_axis = c1.selectbox("Sumbu X", available_axes, index=0, format_func=lambda k: axis_options[k])
-            y_axis = c2.selectbox("Sumbu Y", available_axes, index=min(1, len(available_axes)-1), format_func=lambda k: axis_options[k])
-            z_axis = c3.selectbox("Sumbu Z (3D)", available_axes, index=min(2, len(available_axes)-1), format_func=lambda k: axis_options[k])
-            mode_dim = c4.radio("Dimensi", ["2D", "3D"], horizontal=True)
+            st.markdown("#### Peta Persebaran Klaster (PCA / RFM)")
+            a1, a2, a3, a4 = st.columns([1, 1, 1, 0.9])
+            x_col = a1.selectbox("Sumbu X", axis_keys, index=0, format_func=lambda k: axis_map[k])
+            y_col = a2.selectbox("Sumbu Y", axis_keys, index=min(1, len(axis_keys) - 1), format_func=lambda k: axis_map[k])
+            z_col = a3.selectbox("Sumbu Z (3D)", axis_keys, index=min(2, len(axis_keys) - 1), format_func=lambda k: axis_map[k])
+            dim_mode = a4.radio("Mode", ["2D", "3D"], horizontal=True)
 
-            if mode_dim == "2D":
+            if dim_mode == "2D":
                 fig_sc = px.scatter(
                     hh_filt,
-                    x=x_axis,
-                    y=y_axis,
+                    x=x_col,
+                    y=y_col,
                     color="segment_name",
                     color_discrete_map=seg_color_map,
-                    hover_name="household_id",
-                    hover_data={
-                        "segment_name": True,
-                        "monetary": ":$,.0f",
-                        "frequency": ":,",
-                        "avg_basket_value": ":$.2f",
-                        "disc_ratio": ":.1%"
-                    },
-                    opacity=0.75
+                    custom_data=["household_id", "monetary", "frequency", "disc_ratio"],
+                    opacity=0.75,
+                )
+                fig_sc.update_traces(
+                    marker=dict(size=6),
+                    hovertemplate=(
+                        "<b>HH ID: %{customdata[0]}</b><br>"
+                        f"{axis_map[x_col]}: %{{x:,.2f}}<br>"
+                        f"{axis_map[y_col]}: %{{y:,.2f}}<br>"
+                        "Monetary: $%{customdata[1]:,.0f} | Freq: %{customdata[2]:,}<br>"
+                        "Diskon: %{customdata[3]:.1%}"
+                        "<extra></extra>"
+                    ),
                 )
                 fig_sc.update_layout(
-                    xaxis_title=axis_options[x_axis],
-                    yaxis_title=axis_options[y_axis],
-                    legend_title="Segmen"
-                )
-                style_plotly(fig_sc, height=430)
-                sc_event = st.plotly_chart(
-                    fig_sc,
-                    use_container_width=True,
-                    on_select="rerun",
-                    key="explorer_scatter_2d"
+                    xaxis_title=axis_map[x_col],
+                    yaxis_title=axis_map[y_col],
+                    legend=dict(title="", orientation="h", yanchor="bottom", y=-0.24, xanchor="center", x=0.5),
                 )
             else:
                 fig_sc = px.scatter_3d(
                     hh_filt,
-                    x=x_axis,
-                    y=y_axis,
-                    z=z_axis,
+                    x=x_col,
+                    y=y_col,
+                    z=z_col,
                     color="segment_name",
                     color_discrete_map=seg_color_map,
                     hover_name="household_id",
-                    hover_data={"monetary": ":$,.0f", "frequency": ":,"},
-                    opacity=0.75
+                    opacity=0.75,
                 )
-                fig_sc.update_traces(marker=dict(size=4))
+                fig_sc.update_traces(marker=dict(size=3.5))
                 fig_sc.update_layout(
                     scene=dict(
-                        xaxis_title=axis_options[x_axis],
-                        yaxis_title=axis_options[y_axis],
-                        zaxis_title=axis_options[z_axis],
-                        bgcolor="rgba(0,0,0,0)"
+                        xaxis_title=axis_map[x_col],
+                        yaxis_title=axis_map[y_col],
+                        zaxis_title=axis_map[z_col],
+                        bgcolor="rgba(0,0,0,0)",
                     ),
-                    legend_title="Segmen"
+                    legend=dict(title="", orientation="h", yanchor="bottom", y=-0.05, xanchor="center", x=0.5),
                 )
-                style_plotly(fig_sc, height=430)
-                sc_event = None
-                st.plotly_chart(fig_sc, use_container_width=True)
+
+            style_plotly(fig_sc, height=400)
+            st.plotly_chart(fig_sc, use_container_width=True)
 
     with col_rad:
         with st.container(border=True):
-            st.subheader("Radar Chart: Komparasi Head-to-Head")
+            st.markdown("#### Komparasi Profil Segmen (Radar Chart)")
             r1, r2 = st.columns(2)
-            seg_a = r1.selectbox("Segmen A", all_segments, index=0, key="radar_a")
-            default_b = 1 if len(all_segments) > 1 else 0
-            seg_b = r2.selectbox("Segmen B", all_segments, index=default_b, key="radar_b")
+            seg_a = r1.selectbox("Segmen A", all_segments, index=0, key="radar_seg_a")
+            seg_b = r2.selectbox("Segmen B", all_segments, index=min(1, len(all_segments) - 1), key="radar_seg_b")
 
-            radar_metrics = [
-                "monetary", "frequency", "avg_basket_value",
-                "disc_ratio", "redemption_rate", "private_brand_ratio"
+            radar_cols = [
+                "monetary",
+                "frequency",
+                "avg_basket_value",
+                "disc_ratio",
+                "redemption_rate",
+                "private_brand_ratio",
             ]
             radar_labels = [
-                "Monetary", "Frequency", "Avg Basket",
-                "Disc Ratio", "Redemption Rate", "Private Brand"
+                "Monetary",
+                "Frequency",
+                "Avg Basket",
+                "Disc Ratio",
+                "Redemption",
+                "Private Brand",
             ]
 
-            # Normalisasi 0-100 berdasarkan mean per segmen pada seluruh data agar skala adil
-            seg_means = hh_df.groupby("segment_name")[radar_metrics].mean()
-            min_vals = seg_means.min()
-            max_vals = seg_means.max()
-            denom = (max_vals - min_vals).replace(0, 1)
-            seg_norm = ((seg_means - min_vals) / denom) * 100
+            seg_means = hh_df.groupby("segment_name")[radar_cols].mean()
+            denom = (seg_means.max() - seg_means.min()).replace(0, 1)
+            seg_norm = ((seg_means - seg_means.min()) / denom) * 100
 
             fig_radar = go.Figure()
-            for seg_choice in [seg_a, seg_b]:
-                vals = seg_norm.loc[seg_choice, radar_metrics].tolist()
-                raw_vals = seg_means.loc[seg_choice, radar_metrics].tolist()
+            for s_name in [seg_a, seg_b]:
+                r_vals = seg_norm.loc[s_name, radar_cols].tolist()
+                raw_vals = seg_means.loc[s_name, radar_cols].tolist()
                 fig_radar.add_trace(
                     go.Scatterpolar(
-                        r=vals + [vals[0]],
+                        r=r_vals + [r_vals[0]],
                         theta=radar_labels + [radar_labels[0]],
                         fill="toself",
-                        name=seg_choice,
-                        line=dict(color=seg_color_map.get(seg_choice, "#1b7837"), width=2.5),
+                        name=s_name,
+                        line=dict(color=seg_color_map.get(s_name, "#2D6A4F"), width=2.4),
                         opacity=0.65,
                         customdata=raw_vals + [raw_vals[0]],
-                        hovertemplate="<b>%{theta}</b><br>Skor Relatif: %{r:.1f}/100<br>Nilai Aktual: %{customdata:.3f}<extra></extra>"
+                        hovertemplate=(
+                            "<b>%{theta}</b><br>"
+                            "Skor Relatif: %{r:.1f}/100<br>"
+                            "Rata-rata Aktual: %{customdata:,.3f}"
+                            "<extra></extra>"
+                        ),
                     )
                 )
 
             fig_radar.update_layout(
                 polar=dict(
                     bgcolor="rgba(0,0,0,0)",
-                    radialaxis=dict(visible=True, range=[0, 100], gridcolor="rgba(0,0,0,0.08)")
+                    radialaxis=dict(visible=True, range=[0, 100], gridcolor="rgba(19,42,19,0.1)"),
                 ),
-                legend=dict(orientation="h", yanchor="bottom", y=-0.18, xanchor="center", x=0.5)
+                legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5),
             )
-            style_plotly(fig_radar, height=430)
+            style_plotly(fig_radar, height=400)
             st.plotly_chart(fig_radar, use_container_width=True)
 
-    # Jika ada titik yang dipilih di Scatter 2D, tampilkan tabel household terpilih
-    if sc_event and sc_event.get("selection", {}).get("points"):
-        selected_ids = [
-            str(pt["hovertext"]) for pt in sc_event["selection"]["points"] if pt.get("hovertext")
-        ]
-        if selected_ids:
-            with st.container(border=True):
-                st.subheader(f"Detail Rumah Tangga Terpilih dari Scatter ({len(selected_ids)} HH)")
-                cols_show = [
-                    c for c in [
-                        "household_id", "segment_name", "monetary", "frequency",
-                        "recency_days", "avg_basket_value", "disc_ratio", "age", "income", "dominant_dept"
-                    ] if c in hh_filt.columns
-                ]
-                st.dataframe(
-                    hh_filt[hh_filt["household_id"].isin(selected_ids)][cols_show],
-                    use_container_width=True,
-                    hide_index=True
-                )
-
-    # Baris 2: Horizontal Stacked Bar — Departemen & Private vs National Brand
-    col_dept, col_brand = st.columns([1.35, 1])
+    # Baris 2: Horizontal Stacked Bar — Top Departemen & Private vs National Brand
+    col_dept, col_brand = st.columns([1.3, 1])
 
     with col_dept:
         with st.container(border=True):
-            st.subheader("Komposisi Departemen per Segmen")
-            top_n_dept = (
-                prod_filt.groupby("department")["total_sales"]
+            st.markdown("#### Komposisi Top Departemen per Segmen")
+            top_depts = (
+                prod_filt.groupby("department")["sales_value"]
                 .sum()
                 .sort_values(ascending=False)
-                .head(6)
+                .head(5)
                 .index.tolist()
             )
-            dept_grouped = prod_filt.copy()
-            dept_grouped["dept_group"] = np.where(
-                dept_grouped["department"].isin(top_n_dept),
-                dept_grouped["department"],
-                "OTHERS"
-            )
-            dept_agg = (
-                dept_grouped.groupby(["segment_name", "dept_group"], as_index=False)["sales_share"]
-                .sum()
-            )
-            dept_agg["sales_share_pct"] = dept_agg["sales_share"] * 100
+            pm_tmp = prod_filt.copy()
+            pm_tmp["dept_group"] = np.where(pm_tmp["department"].isin(top_depts), pm_tmp["department"], "OTHERS")
+            dept_agg = pm_tmp.groupby(["segment_name", "dept_group"], as_index=False)["sales_value"].sum()
+            dept_totals = dept_agg.groupby("segment_name")["sales_value"].transform("sum")
+            dept_agg["share_pct"] = (dept_agg["sales_value"] / dept_totals.replace(0, 1)) * 100
 
             fig_dept = px.bar(
                 dept_agg,
                 y="segment_name",
-                x="sales_share_pct",
+                x="share_pct",
                 color="dept_group",
                 orientation="h",
                 barmode="stack",
-                color_discrete_sequence=px.colors.qualitative.Set2,
-                labels={"sales_share_pct": "Proporsi Penjualan (%)", "segment_name": "", "dept_group": "Departemen"}
+                color_discrete_sequence=["#2D6A4F", "#52B788", "#E9C46A", "#E76F51", "#264653", "#A8B8AC"],
+                labels={"share_pct": "Porsi Penjualan (%)", "segment_name": "", "dept_group": "Departemen"},
             )
             fig_dept.update_traces(
-                hovertemplate="<b>%{y}</b><br>Departemen: %{fullData.name}<br>Porsi: %{x:.1f}%<extra></extra>"
+                hovertemplate="<b>%{y}</b><br>%{fullData.name}: %{x:.1f}%<extra></extra>"
             )
             fig_dept.update_layout(
                 xaxis=dict(range=[0, 100]),
-                legend=dict(orientation="h", yanchor="bottom", y=-0.28, xanchor="center", x=0.5)
+                legend=dict(orientation="h", yanchor="bottom", y=-0.30, xanchor="center", x=0.5),
             )
-            style_plotly(fig_dept, height=370)
+            style_plotly(fig_dept, height=340)
             st.plotly_chart(fig_dept, use_container_width=True)
 
     with col_brand:
         with st.container(border=True):
-            st.subheader("Private vs National Brand per Segmen")
-            brand_seg = (
-                hh_filt.groupby("segment_name", as_index=False)["private_brand_ratio"]
-                .mean()
+            st.markdown("#### Rasio Private vs National Brand")
+            bm_tmp = prod_filt.copy()
+            bm_tmp["brand_group"] = np.where(
+                bm_tmp["brand"].str.lower().str.contains("private", na=False),
+                "Private Brand",
+                "National Brand",
             )
-            brand_seg["Private Brand"] = brand_seg["private_brand_ratio"] * 100
-            brand_seg["National Brand"] = (1 - brand_seg["private_brand_ratio"]) * 100
-
-            brand_melt = brand_seg.melt(
-                id_vars="segment_name",
-                value_vars=["Private Brand", "National Brand"],
-                var_name="Tipe Brand",
-                value_name="Proporsi (%)"
-            )
+            brand_agg = bm_tmp.groupby(["segment_name", "brand_group"], as_index=False)["sales_value"].sum()
+            brand_totals = brand_agg.groupby("segment_name")["sales_value"].transform("sum")
+            brand_agg["share_pct"] = (brand_agg["sales_value"] / brand_totals.replace(0, 1)) * 100
 
             fig_brand = px.bar(
-                brand_melt,
+                brand_agg,
                 y="segment_name",
-                x="Proporsi (%)",
-                color="Tipe Brand",
+                x="share_pct",
+                color="brand_group",
                 orientation="h",
                 barmode="stack",
-                color_discrete_map={"Private Brand": "#1b7837", "National Brand": "#a6bddb"},
-                labels={"segment_name": ""}
+                color_discrete_map={"Private Brand": "#2D6A4F", "National Brand": "#E9C46A"},
+                labels={"share_pct": "Porsi Penjualan (%)", "segment_name": "", "brand_group": "Merek"},
             )
             fig_brand.update_traces(
                 texttemplate="%{x:.1f}%",
                 textposition="inside",
-                hovertemplate="<b>%{y}</b><br>%{fullData.name}: %{x:.1f}%<extra></extra>"
+                hovertemplate="<b>%{y}</b><br>%{fullData.name}: %{x:.1f}%<extra></extra>",
             )
             fig_brand.update_layout(
                 xaxis=dict(range=[0, 100]),
-                legend=dict(orientation="h", yanchor="bottom", y=-0.28, xanchor="center", x=0.5)
+                legend=dict(orientation="h", yanchor="bottom", y=-0.30, xanchor="center", x=0.5),
             )
-            style_plotly(fig_brand, height=370)
+            style_plotly(fig_brand, height=340)
             st.plotly_chart(fig_brand, use_container_width=True)
 
+    # Insight dinamis Tab 2
+    priv_only = brand_agg[brand_agg["brand_group"] == "Private Brand"]
+    if not priv_only.empty:
+        top_priv_seg = priv_only.sort_values("share_pct", ascending=False).iloc[0]
+        priv_text = (
+            f"Segmen <b>{top_priv_seg['segment_name']}</b> memiliki adopsi <b>Private Brand</b> tertinggi "
+            f"(<b>{top_priv_seg['share_pct']:.1f}%</b>), menjadikannya target utama promosi merek toko bermargin tinggi."
+        )
+    else:
+        priv_text = "Gunakan perbandingan Radar Chart dan departemen dominan untuk membedakan paket penawaran tiap segmen."
+
+    dom_dept_top = top_depts[0] if top_depts else "utama"
+    render_insight(
+        f"Departemen <b>{dom_dept_top}</b> mendominasi keranjang belanja pada segmen terpilih. {priv_text}"
+    )
+
 
 # ==============================================================================
-# HALAMAN 3 — CAMPAIGN & COUPON DEEP-DIVE
+# TAB 3 — CAMPAIGN & COUPON DEEP-DIVE
 # ==============================================================================
-elif page == "3. Campaign & Coupon Deep-Dive":
-    st.title("🎯 Campaign & Coupon Deep-Dive")
-    st.caption("Evaluasi efektivitas kampanye per segmen, hubungan diskon terhadap ukuran keranjang, dan ekspor target audiens.")
-
-    col_hm, col_tr = st.columns([1.05, 1.15])
+with tab3:
+    col_hm, col_sc_disc = st.columns([1.05, 1.15])
 
     with col_hm:
         with st.container(border=True):
-            st.subheader("Heatmap Efektivitas: Segmen × Campaign Type")
-            if camp_filt.empty:
-                st.info("Tidak ada data kampanye untuk kombinasi filter saat ini.")
-            else:
-                pivot_hm = camp_filt.pivot(
-                    index="segment_name",
-                    columns="campaign_type",
-                    values="redemption_rate"
-                ).fillna(0) * 100
+            st.markdown("#### Heatmap Efektivitas (`segment_name × campaign_type`)")
+            pivot_hm = (
+                camp_filt.pivot(index="segment_name", columns="campaign_type", values="redemption_rate")
+                .fillna(0)
+                * 100
+            )
+            z_vals = pivot_hm.values
+            text_vals = [[f"{v:.2f}%" for v in row] for row in z_vals]
 
-                z_vals = pivot_hm.values
-                text_vals = [[f"{v:.2f}%" for v in row] for row in z_vals]
-
-                fig_hm = go.Figure(
-                    data=go.Heatmap(
-                        z=z_vals,
-                        x=pivot_hm.columns.tolist(),
-                        y=pivot_hm.index.tolist(),
-                        text=text_vals,
-                        texttemplate="%{text}",
-                        textfont={"size": 13},
-                        colorscale=GREEN_CREAM_SCALE,
-                        colorbar=dict(title="Redemption (%)"),
-                        hovertemplate="Segmen: <b>%{y}</b><br>Tipe Kampanye: <b>%{x}</b><br>Redemption Rate: <b>%{z:.2f}%</b><extra></extra>"
-                    )
+            fig_hm = go.Figure(
+                data=go.Heatmap(
+                    z=z_vals,
+                    x=pivot_hm.columns.tolist(),
+                    y=pivot_hm.index.tolist(),
+                    text=text_vals,
+                    texttemplate="%{text}",
+                    textfont=dict(size=13, color="#132A13"),
+                    colorscale=GREEN_CREAM_SCALE,
+                    colorbar=dict(title="Redemption (%)"),
+                    hovertemplate=(
+                        "Segmen: <b>%{y}</b><br>"
+                        "Tipe Kampanye: <b>%{x}</b><br>"
+                        "Redemption Rate: <b>%{z:.2f}%</b>"
+                        "<extra></extra>"
+                    ),
                 )
-                fig_hm.update_layout(
-                    xaxis_title="Tipe Kampanye",
-                    yaxis_title=""
-                )
-                style_plotly(fig_hm, height=400)
-                st.plotly_chart(fig_hm, use_container_width=True)
+            )
+            fig_hm.update_layout(xaxis_title="Tipe Kampanye", yaxis_title="")
+            style_plotly(fig_hm, height=390)
+            st.plotly_chart(fig_hm, use_container_width=True)
 
-    with col_tr:
+    with col_sc_disc:
         with st.container(border=True):
-            st.subheader("Rasio Diskon vs Avg Basket Value (+ Garis Tren)")
+            st.markdown("#### Rasio Diskon vs Avg Basket Value")
             fig_disc = px.scatter(
                 hh_filt,
                 x="disc_ratio",
                 y="avg_basket_value",
                 color="segment_name",
                 color_discrete_map=seg_color_map,
-                hover_name="household_id",
-                hover_data={"monetary": ":$,.0f", "frequency": ":,", "redeem_prob": ":.1%"} if "redeem_prob" in hh_filt.columns else {"monetary": ":$,.0f"},
+                custom_data=["household_id", "monetary", "frequency"],
                 opacity=0.68,
-                labels={"disc_ratio": "Rasio Diskon", "avg_basket_value": "Avg Basket Value ($)", "segment_name": "Segmen"}
+                labels={"disc_ratio": "Rasio Diskon", "avg_basket_value": "Avg Basket Value ($)", "segment_name": ""},
+            )
+            fig_disc.update_traces(
+                marker=dict(size=6),
+                hovertemplate=(
+                    "<b>HH ID: %{customdata[0]}</b><br>"
+                    "Rasio Diskon: %{x:.1%}<br>"
+                    "Avg Basket: $%{y:,.2f}<br>"
+                    "Monetary: $%{customdata[1]:,.0f} | Freq: %{customdata[2]:,}"
+                    "<extra></extra>"
+                ),
             )
 
-            # Hitung garis tren linear (OLS) menggunakan NumPy agar bebas ketergantungan statsmodels di runtime
             valid_xy = hh_filt[["disc_ratio", "avg_basket_value"]].dropna()
+            corr_val = 0.0
             if len(valid_xy) >= 2:
                 slope, intercept = np.polyfit(valid_xy["disc_ratio"], valid_xy["avg_basket_value"], 1)
                 x_line = np.linspace(valid_xy["disc_ratio"].min(), valid_xy["disc_ratio"].max(), 50)
                 y_line = slope * x_line + intercept
-                corr_r = valid_xy["disc_ratio"].corr(valid_xy["avg_basket_value"])
+                corr_val = float(valid_xy["disc_ratio"].corr(valid_xy["avg_basket_value"]))
                 fig_disc.add_trace(
                     go.Scatter(
                         x=x_line,
                         y=y_line,
                         mode="lines",
-                        name=f"Garis Tren (r = {corr_r:.2f})",
-                        line=dict(color="#1f2937", width=2.2, dash="dash"),
-                        hovertemplate="Tren Linear<br>Diskon: %{x:.2%}<br>Estimasi Basket: $%{y:.2f}<extra></extra>"
+                        name=f"Tren Linear (r = {corr_val:.2f})",
+                        line=dict(color="#132A13", width=2.2, dash="dash"),
+                        hovertemplate="Tren Linear<br>Diskon: %{x:.1%}<br>Estimasi Basket: $%{y:,.2f}<extra></extra>",
                     )
                 )
 
             fig_disc.update_xaxes(tickformat=".0%")
-            style_plotly(fig_disc, height=400)
-            disc_event = st.plotly_chart(
-                fig_disc,
-                use_container_width=True,
-                on_select="rerun",
-                key="campaign_scatter"
+            fig_disc.update_layout(
+                legend=dict(orientation="h", yanchor="bottom", y=-0.24, xanchor="center", x=0.5)
             )
+            style_plotly(fig_disc, height=390)
+            st.plotly_chart(fig_disc, use_container_width=True)
 
-    # Ekspor Daftar Target Household_ID Siap Kirim Kampanye
+    # Insight dinamis Tab 3
+    best_pair = camp_filt.sort_values("redemption_rate", ascending=False).iloc[0]
+    render_insight(
+        f"Kombinasi paling efektif adalah <b>{best_pair['segment_name']} × {best_pair['campaign_type']}</b> "
+        f"dengan <i>redemption rate</i> <b>{best_pair['redemption_rate']*100:.2f}%</b> "
+        f"({int(best_pair['redeemed_hh']):,} dari {int(best_pair['targeted_hh']):,} rumah tangga). "
+        f"Korelasi antara rasio diskon dan nilai keranjang tercatat <b>r = {corr_val:.2f}</b>."
+    )
+
+    # Panel Ekspor Target Audiens
     with st.container(border=True):
-        st.subheader("📤 Ekspor Daftar Target Kampanye (`household_id`)")
-
-        c_exp1, c_exp2, c_exp3 = st.columns([1.4, 1, 1])
-        export_segs = c_exp1.multiselect(
-            "Filter Segmen Target",
+        st.markdown("#### 📥 Ekspor Daftar Target `household_id` Siap Eksekusi")
+        e1, e2 = st.columns([2.2, 1])
+        export_segs = e1.multiselect(
+            "Pilih Segmen Target Kampanye",
             options=all_segments,
             default=selected_segments,
-            key="export_segs"
+            key="export_target_segs",
         )
-
-        min_prob = 0.0
-        if "redeem_prob" in hh_df.columns:
-            min_prob = c_exp2.slider("Minimal Probabilitas Redeem", 0.0, 1.0, 0.25, 0.05)
-
-        only_non_hibernating = c_exp3.checkbox("Prioritaskan Recency <= 60 hari", value=False)
-
-        target_df = hh_df[hh_df["segment_name"].isin(export_segs)].copy()
-        if "redeem_prob" in target_df.columns:
-            target_df = target_df[target_df["redeem_prob"] >= min_prob]
-        if only_non_hibernating:
-            target_df = target_df[target_df["recency_days"] <= 60]
-
-        # Jika user memilih titik di scatter plot di atas, persempit ke titik tersebut
-        if disc_event and disc_event.get("selection", {}).get("points"):
-            picked_ids = [
-                str(pt["hovertext"]) for pt in disc_event["selection"]["points"] if pt.get("hovertext")
-            ]
-            if picked_ids:
-                target_df = target_df[target_df["household_id"].isin(picked_ids)]
-                st.caption(f"Menampilkan {len(target_df)} rumah tangga hasil seleksi langsung dari grafik scatter.")
-
-        # Tambahkan rekomendasi campaign_type per household berdasarkan segmennya
-        best_camp_map = {
-            seg: get_best_campaign_for_segment(camp_mat_df, seg)[0]
-            for seg in all_segments
-        }
-        target_df["recommended_campaign"] = target_df["segment_name"].map(best_camp_map)
-
+        export_df = hh_df[hh_df["segment_name"].isin(export_segs)].copy()
+        export_df["recommended_campaign"] = export_df["segment_name"].apply(lambda s: best_campaign_for_segment(s)[0])
         export_cols = [
             c for c in [
-                "household_id", "segment_name", "recommended_campaign",
-                "redeem_prob", "monetary", "frequency", "recency_days",
-                "avg_basket_value", "disc_ratio", "age", "income"
-            ] if c in target_df.columns
+                "household_id",
+                "segment_name",
+                "recommended_campaign",
+                "pred_redeem_prob",
+                "monetary",
+                "frequency",
+                "recency_days",
+                "avg_basket_value",
+                "disc_ratio",
+            ]
+            if c in export_df.columns
         ]
-        target_export = target_df[export_cols].sort_values(
-            by="redeem_prob" if "redeem_prob" in export_cols else "monetary",
-            ascending=False
+        export_ready = export_df[export_cols].sort_values(
+            by="pred_redeem_prob" if "pred_redeem_prob" in export_cols else "monetary",
+            ascending=False,
         )
 
-        col_info, col_dl = st.columns([2, 1])
-        col_info.markdown(f"**Total audiens siap kirim:** `{len(target_export):,}` rumah tangga")
-        csv_bytes = target_export.to_csv(index=False).encode("utf-8")
-        col_dl.download_button(
-            label="⬇️ Download Daftar Target (.csv)",
-            data=csv_bytes,
-            file_name="target_households_campaign.csv",
+        e2.write("")
+        e2.download_button(
+            label=f"⬇️ Download CSV ({len(export_ready):,} HH)",
+            data=export_ready.to_csv(index=False).encode("utf-8"),
+            file_name="fresh_market_target_households.csv",
             mime="text/csv",
-            use_container_width=True
+            use_container_width=True,
         )
-
-        st.dataframe(target_export.head(100), use_container_width=True, hide_index=True)
+        st.dataframe(export_ready.head(50), use_container_width=True, hide_index=True)
 
 
 # ==============================================================================
-# HALAMAN 4 — WHAT-IF TARGETING & HOUSEHOLD SIMULATOR
+# TAB 4 — WHAT-IF TARGETING & HOUSEHOLD SIMULATOR
 # ==============================================================================
-elif page == "4. What-If Targeting & Household Simulator":
-    st.title("🧪 What-If Targeting & Household Simulator")
-    st.caption("Simulasikan prediksi segmen untuk profil pelanggan tertentu dan bandingkan efisiensi strategi Targeted vs Mass Blast.")
-
-    tab_lookup, tab_sim = st.tabs(["Household Lookup & Scoring", "Targeting Simulator"])
+with tab4:
+    sub_tab_lookup, sub_tab_sim = st.tabs([
+        "🔍 Household Lookup & Scoring",
+        "🧮 Targeting Simulator",
+    ])
 
     # --------------------------------------------------------------------------
-    # TAB 1: HOUSEHOLD LOOKUP & SCORING
+    # SUB-TAB 1: HOUSEHOLD LOOKUP & SCORING
     # --------------------------------------------------------------------------
-    with tab_lookup:
-        mode_input = st.radio(
-            "Mode Input Pelanggan",
-            ["Pilih Household Eksisting", "Simulasi Manual (What-If Slider)"],
-            horizontal=True
+    with sub_tab_lookup:
+        input_mode = st.radio(
+            "Pilih Mode Pencarian / Simulasi",
+            ["Pilih household_id Eksisting", "Geser Slider Profil (What-If)"],
+            horizontal=True,
         )
 
         col_in, col_out = st.columns([1.15, 1])
 
-        if mode_input == "Pilih Household Eksisting":
+        if input_mode == "Pilih household_id Eksisting":
             with col_in:
                 with st.container(border=True):
-                    st.subheader("Cari `household_id`")
-                    hh_list = hh_df["household_id"].tolist()
-                    selected_hh_id = st.selectbox("Pilih Household ID", hh_list, index=0)
-                    row = hh_df[hh_df["household_id"] == selected_hh_id].iloc[0]
+                    st.markdown("#### Cari Rumah Tangga")
+                    sel_hh_id = st.selectbox("Pilih `household_id`", hh_df["household_id"].tolist(), index=0)
+                    row = hh_df[hh_df["household_id"] == sel_hh_id].iloc[0]
 
-                    m1, m2 = st.columns(2)
-                    m1.metric("Recency", f"{int(row['recency_days'])} hari")
-                    m2.metric("Frequency", f"{int(row['frequency'])} baskets")
-                    m3, m4 = st.columns(2)
-                    m3.metric("Monetary", f"${row['monetary']:,.2f}")
-                    m4.metric("Disc Ratio", f"{row['disc_ratio'] * 100:.1f}%")
-
+                    p1, p2 = st.columns(2)
+                    p1.metric("Recency", f"{int(row['recency_days'])} hari")
+                    p2.metric("Frequency", f"{int(row['frequency'])} baskets")
+                    p3, p4 = st.columns(2)
+                    p3.metric("Monetary", f"${row['monetary']:,.2f}")
+                    p4.metric("Disc Ratio", f"{row['disc_ratio']*100:.1f}%")
                     st.caption(
-                        f"Demografi: Usia `{row.get('age', 'Unknown')}` | Income `{row.get('income', 'Unknown')}` | "
-                        f"Komposisi `{row.get('household_comp', 'Unknown')}` | Dept Dominan `{row.get('dominant_dept', 'UNKNOWN')}`"
+                        f"Usia: **{row.get('age', 'Unknown')}** | Income: **{row.get('income', 'Unknown')}** | "
+                        f"Komposisi: **{row.get('household_comp', 'Unknown')}** | Dept Dominan: **{row.get('dominant_dept', 'UNKNOWN')}**"
                     )
 
-            pred_segment = row["segment_name"]
-            pred_prob = float(row["redeem_prob"]) if "redeem_prob" in row else float(row["redemption_rate"])
-            rec_camp, rec_rate = get_best_campaign_for_segment(camp_mat_df, pred_segment)
+            pred_seg = row["segment_name"]
+            pred_prob = float(row["pred_redeem_prob"]) if "pred_redeem_prob" in row else float(row["redemption_rate"])
+            rec_camp, rec_rate = best_campaign_for_segment(pred_seg)
+            distance_note = "Data aktual pada dataset terklasterisasi."
 
         else:
             with col_in:
                 with st.container(border=True):
-                    st.subheader("Geser Profil Pelanggan (What-If)")
-                    in_recency = st.slider(
-                        "Recency (Hari sejak belanja terakhir)",
+                    st.markdown("#### Profil Pelanggan Manual (What-If)")
+                    in_rec = st.slider(
+                        "Recency (hari sejak belanja terakhir)",
                         min_value=0,
                         max_value=int(max(hh_df["recency_days"].max(), 365)),
-                        value=int(hh_df["recency_days"].median())
+                        value=int(hh_df["recency_days"].median()),
                     )
                     in_freq = st.slider(
-                        "Frequency (Jumlah kunjungan / baskets)",
+                        "Frequency (jumlah keranjang belanja)",
                         min_value=1,
                         max_value=int(max(hh_df["frequency"].quantile(0.98), 100)),
-                        value=int(hh_df["frequency"].median())
+                        value=int(hh_df["frequency"].median()),
                     )
-                    in_monetary = st.slider(
-                        "Monetary (Total nilai belanja $)",
+                    in_mon = st.slider(
+                        "Monetary (total nilai belanja $)",
                         min_value=10.0,
                         max_value=float(round(hh_df["monetary"].quantile(0.98), 0)),
                         value=float(round(hh_df["monetary"].median(), 0)),
-                        step=10.0
+                        step=10.0,
                     )
                     in_disc = st.slider(
-                        "Disc Ratio (Proporsi diskon)",
+                        "Disc Ratio (proporsi diskon)",
                         min_value=0.0,
                         max_value=0.60,
                         value=float(round(hh_df["disc_ratio"].median(), 2)),
-                        step=0.01
+                        step=0.01,
                     )
 
-                    with st.expander("Parameter Tambahan (Opsional)", expanded=False):
-                        in_red_rate = st.slider("Histori Redemption Rate", 0.0, 2.0, float(round(hh_df["redemption_rate"].median(), 2)), 0.05)
-                        in_priv_ratio = st.slider("Private Brand Ratio", 0.0, 1.0, float(round(hh_df["private_brand_ratio"].median(), 2)), 0.05)
-                        in_age = st.selectbox("Age", sorted(hh_df["age"].unique().tolist()))
-                        in_income = st.selectbox("Income", sorted(hh_df["income"].unique().tolist()))
-                        in_comp = st.selectbox("Household Comp", sorted(hh_df["household_comp"].unique().tolist()))
-                        in_dept = st.selectbox("Dominant Dept", sorted(hh_df["dominant_dept"].unique().tolist()))
+            # Prediksi segmen terdekat berdasarkan jarak centroid terstandarisasi (Z-score)
+            feat_cols = ["recency_days", "frequency", "monetary", "disc_ratio"]
+            means = hh_df[feat_cols].mean()
+            stds = hh_df[feat_cols].std().replace(0, 1)
 
-            in_abv = in_monetary / max(in_freq, 1)
+            centroids = hh_df.groupby("segment_name")[feat_cols].mean()
+            centroids_z = (centroids - means) / stds
+            user_vec_z = (
+                pd.Series({"recency_days": in_rec, "frequency": in_freq, "monetary": in_mon, "disc_ratio": in_disc})
+                - means
+            ) / stds
+            dists = np.sqrt(((centroids_z - user_vec_z) ** 2).sum(axis=1))
 
-            # Prediksi menggunakan model K-Prototypes (.pkl) jika tersedia
-            if scaler_model is not None and kproto_model is not None and sim_meta is not None:
-                num_vals = pd.DataFrame([{
-                    "recency_days": in_recency,
-                    "frequency": in_freq,
-                    "monetary": in_monetary,
-                    "avg_basket_value": in_abv,
-                    "disc_ratio": in_disc,
-                    "redemption_rate": in_red_rate,
-                    "private_brand_ratio": in_priv_ratio
-                }])[sim_meta["num_cluster_cols"]]
-                num_scaled = scaler_model.transform(np.log1p(num_vals.clip(lower=0)))
-                cat_vals = np.array([[in_age, in_income, in_comp, in_dept]], dtype=object)
-                X_input = np.hstack([num_scaled, cat_vals])
-                cluster_pred = int(kproto_model.predict(X_input, categorical=sim_meta["cat_indices"])[0])
-                pred_segment = sim_meta["segment_map"].get(cluster_pred, f"Cluster {cluster_pred}")
-            else:
-                # Fallback nearest-centroid berbasis RFM jika file .pkl belum diletakkan di folder
-                centroids = hh_df.groupby("segment_name")[["recency_days", "frequency", "monetary", "disc_ratio"]].median()
-                norm_c = (centroids - centroids.min()) / (centroids.max() - centroids.min()).replace(0, 1)
-                user_vec = pd.Series(
-                    {"recency_days": in_recency, "frequency": in_freq, "monetary": in_monetary, "disc_ratio": in_disc}
-                )
-                norm_u = (user_vec - centroids.min()) / (centroids.max() - centroids.min()).replace(0, 1)
-                dists = ((norm_c - norm_u) ** 2).sum(axis=1)
-                pred_segment = dists.idxmin()
-
-            # Estimasi probabilitas redeem dari rata-rata segmen hasil prediksi
-            seg_sub = hh_df[hh_df["segment_name"] == pred_segment]
-            pred_prob = float(seg_sub["redeem_prob"].mean()) if "redeem_prob" in seg_sub.columns else float(seg_sub["is_redeemer"].mean())
-            rec_camp, rec_rate = get_best_campaign_for_segment(camp_mat_df, pred_segment)
+            pred_seg = dists.idxmin()
+            min_dist = float(dists.min())
+            seg_sub = hh_df[hh_df["segment_name"] == pred_seg]
+            pred_prob = (
+                float(seg_sub["pred_redeem_prob"].mean())
+                if "pred_redeem_prob" in seg_sub.columns
+                else float(seg_sub["is_redeemer"].mean())
+            )
+            rec_camp, rec_rate = best_campaign_for_segment(pred_seg)
+            distance_note = f"Jarak Euclidean terstandarisasi ke centroid segmen: {min_dist:.2f}"
 
         with col_out:
             with st.container(border=True):
-                st.subheader("Hasil Prediksi & Rekomendasi Aksi")
+                st.markdown("#### Hasil Prediksi & Rekomendasi")
                 st.markdown(
                     f"""
-                    <div class="prediction-card">
-                        <h3>🏷️ {pred_segment}</h3>
-                        <p><b>Rekomendasi Kampanye Utama:</b> <code>{rec_camp}</code> (Histori Redemption Rate: <b>{rec_rate*100:.2f}%</b>)</p>
-                        <p><b>Estimasi Probabilitas Penebusan Kupon:</b> <b>{pred_prob*100:.1f}%</b></p>
+                    <div class="pred-card">
+                        <h3>🏷️ {pred_seg}</h3>
+                        <p><b>Rekomendasi Kampanye:</b> <code>{rec_camp}</code> (histori redemption <b>{rec_rate*100:.2f}%</b>)</p>
+                        <p><b>Skor Probabilitas Redeem:</b> <b>{pred_prob*100:.1f}%</b></p>
+                        <p style="font-size:0.83rem; color:#52796F; margin-top:0.5rem;">{distance_note}</p>
                     </div>
                     """,
-                    unsafe_allow_html=True
+                    unsafe_allow_html=True,
                 )
 
-                # Gauge Chart Probabilitas Redeem (Plotly)
                 fig_gauge = go.Figure(
                     go.Indicator(
                         mode="gauge+number",
                         value=pred_prob * 100,
-                        number={"suffix": "%", "font": {"size": 28}},
-                        title={"text": "Skor Propensity Penebusan Kupon"},
+                        number={"suffix": "%", "font": {"size": 30, "color": "#132A13"}},
+                        title={"text": "Propensity Penebusan Kupon"},
                         gauge={
                             "axis": {"range": [0, 100]},
-                            "bar": {"color": "#1b7837"},
-                            "bgcolor": "#f3f4f6",
+                            "bar": {"color": "#2D6A4F"},
+                            "bgcolor": "#F3F4F6",
                             "steps": [
-                                {"range": [0, 30], "color": "#f7f4e9"},
-                                {"range": [30, 65], "color": "#d9f0d3"},
-                                {"range": [65, 100], "color": "#a1d99b"}
-                            ]
-                        }
+                                {"range": [0, 30], "color": "#F6F8F6"},
+                                {"range": [30, 65], "color": "#D8E8D8"},
+                                {"range": [65, 100], "color": "#95D5B2"},
+                            ],
+                        },
                     )
                 )
-                style_plotly(fig_gauge, height=270, margin=dict(l=20, r=20, t=50, b=10))
+                style_plotly(fig_gauge, height=250, margin=dict(l=20, r=20, t=45, b=10))
                 st.plotly_chart(fig_gauge, use_container_width=True)
 
     # --------------------------------------------------------------------------
-    # TAB 2: TARGETING SIMULATOR (TARGETED VS MASS BLAST)
+    # SUB-TAB 2: TARGETING SIMULATOR
     # --------------------------------------------------------------------------
-    with tab_sim:
+    with sub_tab_sim:
         st.info(
-            "ℹ️ **Catatan Simulasi:** Seluruh proyeksi jangkauan, penghematan beban diskon, dan estimasi penjualan "
-            "di bawah ini merupakan **simulasi berbasis data historis** (*avg_basket_value* dan *disc_ratio* per segmen), "
-            "bukan jaminan realisasi aktual di masa mendatang."
+            "ℹ️ **Catatan Simulasi:** Angka di bawah ini adalah **simulasi skenario berbasis data historis** "
+            "(rata-rata *avg_basket_value* dan *disc_ratio* per segmen), **bukan perhitungan laba bersih** "
+            "ataupun jaminan hasil kampanye di masa depan."
         )
 
-        col_ctrl, col_res = st.columns([1, 1.45])
+        sc_col1, sc_col2 = st.columns([1, 1.45])
 
-        with col_ctrl:
+        with sc_col1:
             with st.container(border=True):
-                st.subheader("Parameter Simulasi Kampanye")
-                default_target_segs = [
-                    s for s in all_segments if ("Loyal" in s or "Promo" in s)
-                ] or all_segments[:2]
-
+                st.markdown("#### Atur Skenario Kampanye")
                 sim_segs = st.multiselect(
-                    "Pilih Kombinasi Segmen Target",
+                    "Kombinasi Segmen Target",
                     options=all_segments,
-                    default=default_target_segs,
-                    key="sim_target_segs"
+                    default=all_segments[:2] if len(all_segments) >= 2 else all_segments,
+                    key="sim_segs",
                 )
-                resp_rate_target = st.slider(
-                    "Asumsi Response Rate — Targeted (%)",
-                    min_value=1.0,
-                    max_value=50.0,
-                    value=15.0,
-                    step=0.5
-                ) / 100.0
-                resp_rate_mass = st.slider(
-                    "Asumsi Response Rate — Mass Blast (%)",
-                    min_value=1.0,
-                    max_value=30.0,
-                    value=6.0,
-                    step=0.5
-                ) / 100.0
-                coupon_cost_per_hh = st.slider(
-                    "Biaya Distribusi / Operasional per Rumah Tangga ($)",
-                    min_value=0.0,
-                    max_value=5.0,
-                    value=0.50,
-                    step=0.10
-                )
+                target_resp = st.slider("Asumsi Response Rate — Targeted (%)", 1.0, 50.0, 15.0, 0.5) / 100.0
+                mass_resp = st.slider("Asumsi Response Rate — Mass Blast (%)", 1.0, 30.0, 6.0, 0.5) / 100.0
+                op_cost = st.slider("Biaya Kirim / Distribusi per HH ($)", 0.0, 5.0, 0.50, 0.10)
 
         if not sim_segs:
-            st.warning("Pilih minimal satu segmen target untuk menjalankan simulasi.")
+            st.warning("Pilih minimal 1 segmen target untuk menjalankan simulasi.")
         else:
-            # Perhitungan Mass Blast (seluruh rumah tangga)
+            # Skenario Mass Blast (seluruh rumah tangga)
             n_mass = len(hh_df)
-            avg_abv_mass = hh_df["avg_basket_value"].mean()
-            avg_disc_mass = hh_df["disc_ratio"].mean()
+            est_sales_mass = (n_mass * mass_resp) * hh_df["avg_basket_value"].mean()
+            disc_burden_mass = (est_sales_mass * hh_df["disc_ratio"].mean()) + (n_mass * op_cost)
 
-            mass_responders = n_mass * resp_rate_mass
-            mass_est_sales = mass_responders * avg_abv_mass
-            mass_disc_burden = (mass_est_sales * avg_disc_mass) + (n_mass * coupon_cost_per_hh)
+            # Skenario Targeted (segmen terpilih)
+            t_df = hh_df[hh_df["segment_name"].isin(sim_segs)]
+            n_target = len(t_df)
+            est_sales_target = (n_target * target_resp) * t_df["avg_basket_value"].mean()
+            disc_burden_target = (est_sales_target * t_df["disc_ratio"].mean()) + (n_target * op_cost)
 
-            # Perhitungan Targeted (hanya segmen terpilih)
-            target_pool = hh_df[hh_df["segment_name"].isin(sim_segs)]
-            n_target = len(target_pool)
-            avg_abv_target = target_pool["avg_basket_value"].mean()
-            avg_disc_target = target_pool["disc_ratio"].mean()
+            savings = disc_burden_mass - disc_burden_target
+            reach_cut = ((n_mass - n_target) / max(n_mass, 1)) * 100
 
-            target_responders = n_target * resp_rate_target
-            target_est_sales = target_responders * avg_abv_target
-            target_disc_burden = (target_est_sales * avg_disc_target) + (n_target * coupon_cost_per_hh)
-
-            savings_burden = mass_disc_burden - target_disc_burden
-            reach_reduction = ((n_mass - n_target) / max(n_mass, 1)) * 100
-            sales_diff_pct = ((target_est_sales - mass_est_sales) / max(mass_est_sales, 1e-9)) * 100
-
-            with col_res:
-                with st.container(border=True):
-                    st.subheader("Perbandingan Targeted vs Mass Blast")
-                    s1, s2, s3 = st.columns(3)
-                    s1.metric(
-                        "Jangkauan (Targeted)",
+            with sc_col2:
+                m1, m2, m3 = st.columns(3)
+                with m1:
+                    render_kpi_card(
+                        "Jangkauan Targeted",
                         f"{n_target:,} HH",
-                        delta=f"-{reach_reduction:.1f}% vs Mass ({n_mass:,})",
-                        delta_color="normal"
+                        f"Hemat jangkauan {reach_cut:.1f}% vs Mass",
+                        accent="#264653",
                     )
-                    s2.metric(
-                        "Penghematan Beban Diskon & Biaya",
-                        f"${savings_burden:,.0f}",
-                        delta=f"Targeted: ${target_disc_burden:,.0f}"
+                with m2:
+                    render_kpi_card(
+                        "Penghematan Beban Diskon",
+                        fmt_currency_short(savings),
+                        f"Beban Targeted: {fmt_currency_short(disc_burden_target)}",
+                        accent="#2D6A4F",
                     )
-                    s3.metric(
-                        "Estimasi Penjualan (Targeted)",
-                        f"${target_est_sales:,.0f}",
-                        delta=f"{sales_diff_pct:+.1f}% vs Mass (${mass_est_sales:,.0f})"
+                with m3:
+                    render_kpi_card(
+                        "Potensi Penjualan Targeted",
+                        fmt_currency_short(est_sales_target),
+                        f"vs Mass Blast: {fmt_currency_short(est_sales_mass)}",
+                        accent="#E9C46A",
                     )
 
+                with st.container(border=True):
                     comp_df = pd.DataFrame({
-                        "Metrik": ["Estimasi Penjualan ($)", "Estimasi Penjualan ($)", "Beban Diskon & Biaya ($)", "Beban Diskon & Biaya ($)"],
-                        "Strategi": ["Targeted", "Mass Blast", "Targeted", "Mass Blast"],
-                        "Nilai": [target_est_sales, mass_est_sales, target_disc_burden, mass_disc_burden]
+                        "Metrik": [
+                            "Potensi Penjualan ($)",
+                            "Potensi Penjualan ($)",
+                            "Beban Diskon & Distribusi ($)",
+                            "Beban Diskon & Distribusi ($)",
+                        ],
+                        "Strategi": ["Targeted Campaign", "Mass Blast", "Targeted Campaign", "Mass Blast"],
+                        "Nilai": [est_sales_target, est_sales_mass, disc_burden_target, disc_burden_mass],
                     })
+                    fig_sim = px.bar(
+                        comp_df,
+                        x="Metrik",
+                        y="Nilai",
+                        color="Strategi",
+                        barmode="group",
+                        text_auto="$,### 1. `app.py`
 
+```python
+import os
+import numpy as np
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+
+# ==============================================================================
+# KONFIGURASI HALAMAN
+# ==============================================================================
+st.set_page_config(
+    page_title="Fresh Market Analytics",
+    page_icon="🌿",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+# ==============================================================================
+# PALET WARNA & STYLING CSS KUSTOM
+# ==============================================================================
+SEGMENT_PALETTE = ["#2D6A4F", "#E9C46A", "#E76F51", "#264653"]
+
+GREEN_CREAM_SCALE = [
+    [0.0, "#F6F8F6"],
+    [0.35, "#D8E8D8"],
+    [0.70, "#52B788"],
+    [1.0, "#1B4332"],
+]
+
+st.markdown(
+    """
+    <style>
+        /* Sembunyikan sidebar sepenuhnya */
+        [data-testid="stSidebar"],
+        [data-testid="collapsedControl"] {
+            display: none !important;
+        }
+
+        /* Latar halaman gradasi warm off-white ke soft sage */
+        .stApp {
+            background: linear-gradient(180deg, #F6F8F6 0%, #ECF1EC 100%);
+        }
+
+        .block-container {
+            padding-top: 1.25rem;
+            padding-bottom: 2.5rem;
+            max-width: 1400px;
+        }
+
+        /* Hero Banner gradasi hijau hutan */
+        .hero-banner {
+            background: linear-gradient(135deg, #132A13 0%, #1B4332 50%, #2D6A4F 100%);
+            color: #FFFFFF;
+            padding: 1.5rem 2rem;
+            border-radius: 18px;
+            box-shadow: 0 8px 24px rgba(19, 42, 19, 0.14);
+            margin-bottom: 1rem;
+        }
+        .hero-banner h1 {
+            margin: 0;
+            font-size: 1.9rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: #FFFFFF;
+        }
+        .hero-banner p {
+            margin: 0.35rem 0 0 0;
+            font-size: 0.96rem;
+            color: #D8F3DC;
+        }
+
+        /* Tombol Popover Filter */
+        div[data-testid="stPopover"] > button {
+            background-color: #FFFFFF;
+            border: 1px solid #C8D6C8;
+            border-radius: 12px;
+            color: #1B4332;
+            font-weight: 600;
+            padding: 0.55rem 1rem;
+            box-shadow: 0 4px 12px rgba(27, 67, 50, 0.08);
+            width: 100%;
+            margin-top: 1.35rem;
+        }
+        div[data-testid="stPopover"] > button:hover {
+            border-color: #2D6A4F;
+            background-color: #F0F6F1;
+        }
+
+        /* Styling navigasi st.tabs horizontal */
+        .stTabs [data-baseweb="tab-list"] {
+            gap: 8px;
+            background-color: rgba(255, 255, 255, 0.65);
+            padding: 6px;
+            border-radius: 14px;
+            border: 1px solid #DCE5DC;
+            margin-bottom: 1.1rem;
+        }
+        .stTabs [data-baseweb="tab"] {
+            height: 42px;
+            border-radius: 10px;
+            padding: 0 18px;
+            font-weight: 600;
+            font-size: 0.92rem;
+            color: #264653;
+            background-color: transparent;
+            border: none;
+        }
+        .stTabs [aria-selected="true"] {
+            background-color: #1B4332 !important;
+            color: #FFFFFF !important;
+            box-shadow: 0 3px 10px rgba(27, 67, 50, 0.22);
+        }
+        .stTabs [data-baseweb="tab-highlight"] {
+            display: none;
+        }
+
+        /* Kartu grafik putih */
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            background-color: rgba(255, 255, 255, 0.92);
+            border: 1px solid #DCE5DC !important;
+            border-radius: 16px !important;
+            box-shadow: 0 4px 16px rgba(19, 42, 19, 0.04);
+            padding: 0.4rem 0.6rem;
+        }
+
+        /* KPI Cards kustom */
+        .kpi-card {
+            background: #FFFFFF;
+            border-radius: 16px;
+            padding: 1.15rem 1.35rem;
+            border: 1px solid #E1EAE1;
+            border-top: 4px solid var(--accent, #2D6A4F);
+            box-shadow: 0 4px 14px rgba(19, 42, 19, 0.05);
+            transition: transform 0.18s ease, box-shadow 0.18s ease;
+            margin-bottom: 0.8rem;
+        }
+        .kpi-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 22px rgba(19, 42, 19, 0.09);
+        }
+        .kpi-label {
+            font-size: 0.82rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #52796F;
+            margin-bottom: 0.35rem;
+        }
+        .kpi-value {
+            font-size: 1.75rem;
+            font-weight: 700;
+            color: #132A13;
+            line-height: 1.15;
+        }
+        .kpi-sub {
+            font-size: 0.82rem;
+            color: #6B7280;
+            margin-top: 0.35rem;
+        }
+
+        /* Kotak Insight / Key Takeaway */
+        .insight-box {
+            background: linear-gradient(135deg, #FFFFFF 0%, #F1F7F2 100%);
+            border-left: 5px solid #2D6A4F;
+            border-top: 1px solid #D8E6D9;
+            border-right: 1px solid #D8E6D9;
+            border-bottom: 1px solid #D8E6D9;
+            border-radius: 12px;
+            padding: 0.95rem 1.25rem;
+            margin-top: 0.6rem;
+            margin-bottom: 1rem;
+            color: #1F2937;
+            font-size: 0.93rem;
+            line-height: 1.5;
+        }
+        .insight-box strong {
+            color: #1B4332;
+        }
+
+        /* Kartu Prediksi Simulator */
+        .pred-card {
+            background: linear-gradient(135deg, #F0F7F2 0%, #FFFFFF 100%);
+            border: 1px solid #B7E4C7;
+            border-left: 6px solid #2D6A4F;
+            border-radius: 16px;
+            padding: 1.25rem 1.5rem;
+            box-shadow: 0 4px 14px rgba(19, 42, 19, 0.05);
+            margin-bottom: 1rem;
+        }
+        .pred-card h3 {
+            margin: 0 0 0.4rem 0;
+            color: #132A13;
+        }
+        .pred-card p {
+            margin: 0.25rem 0;
+            color: #264653;
+            font-size: 0.94rem;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# ==============================================================================
+# FUNGSI BANTU
+# ==============================================================================
+def fmt_currency_short(val: float) -> str:
+    abs_val = abs(val)
+    if abs_val >= 1_000_000:
+        return f"${val / 1_000_000:.2f}M"
+    if abs_val >= 1_000:
+        return f"${val / 1_000:.1f}K"
+    return f"${val:,.0f}"
+
+
+def style_plotly(fig, height=390, margin=None):
+    if margin is None:
+        margin = dict(l=18, r=18, t=42, b=18)
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        height=height,
+        margin=margin,
+        font=dict(family="Inter, sans-serif", size=12, color="#1F2937"),
+        hoverlabel=dict(bgcolor="#FFFFFF", font_size=12, font_family="Inter, sans-serif"),
+    )
+    fig.update_xaxes(showgrid=True, gridcolor="rgba(19,42,19,0.06)", zeroline=False)
+    fig.update_yaxes(showgrid=True, gridcolor="rgba(19,42,19,0.06)", zeroline=False)
+    return fig
+
+
+def render_kpi_card(label: str, value: str, sub: str, accent: str = "#2D6A4F"):
+    st.markdown(
+        f"""
+        <div class="kpi-card" style="--accent: {accent};">
+            <div class="kpi-label">{label}</div>
+            <div class="kpi-value">{value}</div>
+            <div class="kpi-sub">{sub}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_insight(text: str):
+    st.markdown(
+        f'<div class="insight-box">💡 <strong>Key Takeaway:</strong> {text}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+# ==============================================================================
+# LOAD DATA (DENGAN @st.cache_data)
+# ==============================================================================
+@st.cache_data(show_spinner="Memuat data Fresh Market Analytics...")
+def load_all_data():
+    base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+
+    hh = pd.read_csv(os.path.join(base_dir, "clean_households_clustered.csv"))
+    weekly = pd.read_csv(os.path.join(base_dir, "weekly_trends.csv"))
+    prod_mix = pd.read_csv(os.path.join(base_dir, "segment_product_mix.csv"))
+    camp_mat = pd.read_csv(os.path.join(base_dir, "segment_campaign_matrix.csv"))
+
+    hh["household_id"] = hh["household_id"].astype(str)
+    hh["segment_name"] = hh["segment_name"].fillna("Unknown").astype(str)
+    weekly["segment_name"] = weekly["segment_name"].fillna("Unknown").astype(str)
+    prod_mix["segment_name"] = prod_mix["segment_name"].fillna("Unknown").astype(str)
+    prod_mix["department"] = prod_mix["department"].fillna("UNKNOWN").astype(str)
+    prod_mix["brand"] = prod_mix["brand"].fillna("National").astype(str)
+    camp_mat["segment_name"] = camp_mat["segment_name"].fillna("Unknown").astype(str)
+    camp_mat["campaign_type"] = camp_mat["campaign_type"].fillna("Unknown").astype(str)
+
+    return hh, weekly, prod_mix, camp_mat
+
+
+try:
+    hh_df, weekly_df, prod_mix_df, camp_mat_df = load_all_data()
+except FileNotFoundError as exc:
+    st.error(
+        f"File CSV tidak ditemukan di direktori yang sama dengan `app.py`: {exc}\n\n"
+        "Pastikan 4 file berikut tersedia sejajar dengan `app.py`: "
+        "`clean_households_clustered.csv`, `weekly_trends.csv`, "
+        "`segment_product_mix.csv`, dan `segment_campaign_matrix.csv`."
+    )
+    st.stop()
+
+all_segments = sorted(hh_df["segment_name"].unique().tolist())
+all_camp_types = sorted(camp_mat_df["campaign_type"].unique().tolist())
+
+seg_color_map = {
+    seg: SEGMENT_PALETTE[i % len(SEGMENT_PALETTE)]
+    for i, seg in enumerate(all_segments)
+}
+
+# ==============================================================================
+# HERO BANNER + POPOVER FILTER COMPACT
+# ==============================================================================
+h_col1, h_col2 = st.columns([5.2, 1.1])
+
+with h_col1:
+    st.markdown(
+        """
+        <div class="hero-banner">
+            <h1>🌿 Fresh Market Analytics</h1>
+            <p>Segmentasi Pelanggan Ritel Grocery (K-Prototypes) &amp; Evaluasi Efektivitas Kampanye Promosi</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+with h_col2:
+    with st.popover("⚙️ Filter Data", use_container_width=True):
+        st.markdown("**Filter Global Dashboard**")
+        selected_segments = st.multiselect(
+            "Segmen Pelanggan (`segment_name`)",
+            options=all_segments,
+            default=all_segments,
+        )
+        selected_campaigns = st.multiselect(
+            "Tipe Kampanye (`campaign_type`)",
+            options=all_camp_types,
+            default=all_camp_types,
+        )
+
+if not selected_segments:
+    st.warning("Pilih minimal 1 segmen pada tombol **⚙️ Filter Data** di pojok kanan atas.")
+    st.stop()
+
+if not selected_campaigns:
+    st.warning("Pilih minimal 1 tipe kampanye pada tombol **⚙️ Filter Data** di pojok kanan atas.")
+    st.stop()
+
+hh_filt = hh_df[hh_df["segment_name"].isin(selected_segments)].copy()
+weekly_filt = weekly_df[weekly_df["segment_name"].isin(selected_segments)].copy()
+prod_filt = prod_mix_df[prod_mix_df["segment_name"].isin(selected_segments)].copy()
+camp_filt = camp_mat_df[
+    (camp_mat_df["segment_name"].isin(selected_segments))
+    & (camp_mat_df["campaign_type"].isin(selected_campaigns))
+].copy()
+
+
+def best_campaign_for_segment(seg_name: str):
+    sub = camp_mat_df[camp_mat_df["segment_name"] == seg_name]
+    if sub.empty:
+        return "Type A", 0.0
+    best = sub.sort_values("redemption_rate", ascending=False).iloc[0]
+    return str(best["campaign_type"]), float(best["redemption_rate"])
+
+
+# ==============================================================================
+# NAVIGASI 4 TAB UTAMA
+# ==============================================================================
+tab1, tab2, tab3, tab4 = st.tabs([
+    "📊 Executive Overview",
+    "🧩 Segment Explorer & Product Mix",
+    "🎯 Campaign & Coupon Deep-Dive",
+    "⚡ What-If Targeting & Household Simulator",
+])
+
+# ==============================================================================
+# TAB 1 — EXECUTIVE OVERVIEW
+# ==============================================================================
+with tab1:
+    total_sales = hh_filt["monetary"].sum()
+    active_hh = hh_filt["household_id"].nunique()
+    total_baskets_w = weekly_filt["n_baskets"].sum() if "n_baskets" in weekly_filt.columns else hh_filt["frequency"].sum()
+    total_disc_w = weekly_filt["total_discount"].sum()
+    total_sales_w = weekly_filt["sales_value"].sum()
+    disc_pct = (total_disc_w / max(total_sales_w, 1e-9)) * 100
+    avg_red_pct = hh_filt["redemption_rate"].mean() * 100
+    share_hh_pct = (active_hh / max(hh_df["household_id"].nunique(), 1)) * 100
+    redeemer_share_pct = hh_filt["is_redeemer"].mean() * 100
+
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        render_kpi_card(
+            "Total Penjualan",
+            fmt_currency_short(total_sales),
+            f"{total_baskets_w:,.0f} keranjang belanja",
+            accent="#2D6A4F",
+        )
+    with c2:
+        render_kpi_card(
+            "Rumah Tangga Aktif",
+            f"{active_hh:,}",
+            f"{share_hh_pct:.1f}% dari total populasi",
+            accent="#264653",
+        )
+    with c3:
+        render_kpi_card(
+            "Rasio Diskon vs Omzet",
+            f"{disc_pct:.2f}%",
+            f"Total diskon {fmt_currency_short(total_disc_w)}",
+            accent="#E9C46A",
+        )
+    with c4:
+        render_kpi_card(
+            "Rata-rata Redemption Rate",
+            f"{avg_red_pct:.2f}%",
+            f"{redeemer_share_pct:.1f}% rumah tangga redeemer",
+            accent="#E76F51",
+        )
+
+    col_left, col_right = st.columns([1.6, 1])
+
+    with col_left:
+        with st.container(border=True):
+            st.markdown("#### Tren Penjualan Mingguan")
+            weekly_agg = (
+                weekly_filt.groupby("week", as_index=False)
+                .agg(
+                    sales_value=("sales_value", "sum"),
+                    total_discount=("total_discount", "sum"),
+                    n_baskets=("n_baskets", "sum"),
+                )
+                .sort_values("week")
+            )
+
+            fig_trend = go.Figure()
+            fig_trend.add_trace(
+                go.Scatter(
+                    x=weekly_agg["week"],
+                    y=weekly_agg["sales_value"],
+                    mode="lines",
+                    name="Penjualan Mingguan",
+                    fill="tozeroy",
+                    line=dict(color="#2D6A4F", width=2.6),
+                    fillcolor="rgba(45, 106, 79, 0.14)",
+                    customdata=np.stack(
+                        [weekly_agg["n_baskets"], weekly_agg["total_discount"]], axis=-1
+                    ),
+                    hovertemplate=(
+                        "<b>Minggu %{x}</b><br>"
+                        "Penjualan: $%{y:,.0f}<br>"
+                        "Keranjang: %{customdata[0]:,.0f}<br>"
+                        "Total Diskon: $%{customdata[1]:,.0f}"
+                        "<extra></extra>"
+                    ),
+                )
+            )
+            fig_trend.update_layout(
+                xaxis=dict(
+                    title="Minggu ke-",
+                    rangeslider=dict(visible=True, thickness=0.09),
+                ),
+                yaxis=dict(title="Penjualan ($)"),
+            )
+            style_plotly(fig_trend, height=390)
+            st.plotly_chart(fig_trend, use_container_width=True)
+
+    with col_right:
+        with st.container(border=True):
+            st.markdown("#### Kontribusi Omzet per Segmen")
+            seg_rev = (
+                hh_filt.groupby("segment_name", as_index=False)
+                .agg(
+                    total_sales=("monetary", "sum"),
+                    n_hh=("household_id", "count"),
+                    avg_basket=("avg_basket_value", "mean"),
+                )
+                .sort_values("total_sales", ascending=False)
+            )
+
+            fig_donut = px.pie(
+                seg_rev,
+                names="segment_name",
+                values="total_sales",
+                hole=0.56,
+                color="segment_name",
+                color_discrete_map=seg_color_map,
+                custom_data=["n_hh", "avg_basket"],
+            )
+            fig_donut.update_traces(
+                textposition="inside",
+                textinfo="percent",
+                hovertemplate=(
+                    "<b>%{label}</b><br>"
+                    "Omzet: $%{value:,.0f} (%{percent})<br>"
+                    "Rumah Tangga: %{customdata[0][0]:,}<br>"
+                    "Avg Basket: $%{customdata[0][1]:,.2f}"
+                    "<extra></extra>"
+                ),
+            )
+            fig_donut.update_layout(
+                legend=dict(
+                    orientation="h",
+                    yanchor="bottom",
+                    y=-0.22,
+                    xanchor="center",
+                    x=0.5,
+                )
+            )
+            style_plotly(fig_donut, height=390)
+            st.plotly_chart(fig_donut, use_container_width=True)
+
+    top_seg_row = seg_rev.iloc[0]
+    top_seg_share = (top_seg_row["total_sales"] / max(total_sales, 1e-9)) * 100
+    peak_week_row = weekly_agg.sort_values("sales_value", ascending=False).iloc[0]
+    render_insight(
+        f"Segmen <b>{top_seg_row['segment_name']}</b> menjadi kontributor omzet terbesar dengan porsi "
+        f"<b>{top_seg_share:.1f}%</b> ({fmt_currency_short(top_seg_row['total_sales'])}) dari total penjualan terfilter. "
+        f"Puncak transaksi terjadi pada <b>Minggu ke-{int(peak_week_row['week'])}</b> dengan omzet "
+        f"<b>{fmt_currency_short(peak_week_row['sales_value'])}</b>; fokuskan retensi pada segmen inti sembari menjaga efisiensi diskon."
+    )
+
+
+# ==============================================================================
+# TAB 2 — SEGMENT EXPLORER & PRODUCT MIX
+# ==============================================================================
+with tab2:
+    axis_map = {
+        "pca_1": "PCA 1",
+        "pca_2": "PCA 2",
+        "pca_3": "PCA 3",
+        "recency_days": "Recency (Hari)",
+        "frequency": "Frequency (Baskets)",
+        "monetary": "Monetary ($)",
+    }
+    axis_keys = [k for k in axis_map if k in hh_filt.columns]
+
+    col_sc, col_rad = st.columns([1.25, 1])
+
+    with col_sc:
+        with st.container(border=True):
+            st.markdown("#### Peta Persebaran Klaster (PCA / RFM)")
+            a1, a2, a3, a4 = st.columns([1, 1, 1, 0.9])
+            x_col = a1.selectbox("Sumbu X", axis_keys, index=0, format_func=lambda k: axis_map[k])
+            y_col = a2.selectbox("Sumbu Y", axis_keys, index=min(1, len(axis_keys) - 1), format_func=lambda k: axis_map[k])
+            z_col = a3.selectbox("Sumbu Z (3D)", axis_keys, index=min(2, len(axis_keys) - 1), format_func=lambda k: axis_map[k])
+            dim_mode = a4.radio("Mode", ["2D", "3D"], horizontal=True)
+
+            if dim_mode == "2D":
+                fig_sc = px.scatter(
+                    hh_filt,
+                    x=x_col,
+                    y=y_col,
+                    color="segment_name",
+                    color_discrete_map=seg_color_map,
+                    custom_data=["household_id", "monetary", "frequency", "disc_ratio"],
+                    opacity=0.75,
+                )
+                fig_sc.update_traces(
+                    marker=dict(size=6),
+                    hovertemplate=(
+                        "<b>HH ID: %{customdata[0]}</b><br>"
+                        f"{axis_map[x_col]}: %{{x:,.2f}}<br>"
+                        f"{axis_map[y_col]}: %{{y:,.2f}}<br>"
+                        "Monetary: $%{customdata[1]:,.0f} | Freq: %{customdata[2]:,}<br>"
+                        "Diskon: %{customdata[3]:.1%}"
+                        "<extra></extra>"
+                    ),
+                )
+                fig_sc.update_layout(
+                    xaxis_title=axis_map[x_col],
+                    yaxis_title=axis_map[y_col],
+                    legend=dict(title="", orientation="h", yanchor="bottom", y=-0.24, xanchor="center", x=0.5),
+                )
+            else:
+                fig_sc = px.scatter_3d(
+                    hh_filt,
+                    x=x_col,
+                    y=y_col,
+                    z=z_col,
+                    color="segment_name",
+                    color_discrete_map=seg_color_map,
+                    hover_name="household_id",
+                    opacity=0.75,
+                )
+                fig_sc.update_traces(marker=dict(size=3.5))
+                fig_sc.update_layout(
+                    scene=dict(
+                        xaxis_title=axis_map[x_col],
+                        yaxis_title=axis_map[y_col],
+                        zaxis_title=axis_map[z_col],
+                        bgcolor="rgba(0,0,0,0)",
+                    ),
+                    legend=dict(title="", orientation="h", yanchor="bottom", y=-0.05, xanchor="center", x=0.5),
+                )
+
+            style_plotly(fig_sc, height=400)
+            st.plotly_chart(fig_sc, use_container_width=True)
+
+    with col_rad:
+        with st.container(border=True):
+            st.markdown("#### Komparasi Profil Segmen (Radar Chart)")
+            r1, r2 = st.columns(2)
+            seg_a = r1.selectbox("Segmen A", all_segments, index=0, key="radar_seg_a")
+            seg_b = r2.selectbox("Segmen B", all_segments, index=min(1, len(all_segments) - 1), key="radar_seg_b")
+
+            radar_cols = [
+                "monetary",
+                "frequency",
+                "avg_basket_value",
+                "disc_ratio",
+                "redemption_rate",
+                "private_brand_ratio",
+            ]
+            radar_labels = [
+                "Monetary",
+                "Frequency",
+                "Avg Basket",
+                "Disc Ratio",
+                "Redemption",
+                "Private Brand",
+            ]
+
+            seg_means = hh_df.groupby("segment_name")[radar_cols].mean()
+            denom = (seg_means.max() - seg_means.min()).replace(0, 1)
+            seg_norm = ((seg_means - seg_means.min()) / denom) * 100
+
+            fig_radar = go.Figure()
+            for s_name in [seg_a, seg_b]:
+                r_vals = seg_norm.loc[s_name, radar_cols].tolist()
+                raw_vals = seg_means.loc[s_name, radar_cols].tolist()
+                fig_radar.add_trace(
+                    go.Scatterpolar(
+                        r=r_vals + [r_vals[0]],
+                        theta=radar_labels + [radar_labels[0]],
+                        fill="toself",
+                        name=s_name,
+                        line=dict(color=seg_color_map.get(s_name, "#2D6A4F"), width=2.4),
+                        opacity=0.65,
+                        customdata=raw_vals + [raw_vals[0]],
+                        hovertemplate=(
+                            "<b>%{theta}</b><br>"
+                            "Skor Relatif: %{r:.1f}/100<br>"
+                            "Rata-rata Aktual: %{customdata:,.3f}"
+                            "<extra></extra>"
+                        ),
+                    )
+                )
+
+            fig_radar.update_layout(
+                polar=dict(
+                    bgcolor="rgba(0,0,0,0)",
+                    radialaxis=dict(visible=True, range=[0, 100], gridcolor="rgba(19,42,19,0.1)"),
+                ),
+                legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5),
+            )
+            style_plotly(fig_radar, height=400)
+            st.plotly_chart(fig_radar, use_container_width=True)
+
+    col_dept, col_brand = st.columns([1.3, 1])
+
+    with col_dept:
+        with st.container(border=True):
+            st.markdown("#### Komposisi Top Departemen per Segmen")
+            top_depts = (
+                prod_filt.groupby("department")["sales_value"]
+                .sum()
+                .sort_values(ascending=False)
+                .head(5)
+                .index.tolist()
+            )
+            pm_tmp = prod_filt.copy()
+            pm_tmp["dept_group"] = np.where(pm_tmp["department"].isin(top_depts), pm_tmp["department"], "OTHERS")
+            dept_agg = pm_tmp.groupby(["segment_name", "dept_group"], as_index=False)["sales_value"].sum()
+            dept_totals = dept_agg.groupby("segment_name")["sales_value"].transform("sum")
+            dept_agg["share_pct"] = (dept_agg["sales_value"] / dept_totals.replace(0, 1)) * 100
+
+            fig_dept = px.bar(
+                dept_agg,
+                y="segment_name",
+                x="share_pct",
+                color="dept_group",
+                orientation="h",
+                barmode="stack",
+                color_discrete_sequence=["#2D6A4F", "#52B788", "#E9C46A", "#E76F51", "#264653", "#A8B8AC"],
+                labels={"share_pct": "Porsi Penjualan (%)", "segment_name": "", "dept_group": "Departemen"},
+            )
+            fig_dept.update_traces(
+                hovertemplate="<b>%{y}</b><br>%{fullData.name}: %{x:.1f}%<extra></extra>"
+            )
+            fig_dept.update_layout(
+                xaxis=dict(range=[0, 100]),
+                legend=dict(orientation="h", yanchor="bottom", y=-0.30, xanchor="center", x=0.5),
+            )
+            style_plotly(fig_dept, height=340)
+            st.plotly_chart(fig_dept, use_container_width=True)
+
+    with col_brand:
+        with st.container(border=True):
+            st.markdown("#### Rasio Private vs National Brand")
+            bm_tmp = prod_filt.copy()
+            bm_tmp["brand_group"] = np.where(
+                bm_tmp["brand"].str.lower().str.contains("private", na=False),
+                "Private Brand",
+                "National Brand",
+            )
+            brand_agg = bm_tmp.groupby(["segment_name", "brand_group"], as_index=False)["sales_value"].sum()
+            brand_totals = brand_agg.groupby("segment_name")["sales_value"].transform("sum")
+            brand_agg["share_pct"] = (brand_agg["sales_value"] / brand_totals.replace(0, 1)) * 100
+
+            fig_brand = px.bar(
+                brand_agg,
+                y="segment_name",
+                x="share_pct",
+                color="brand_group",
+                orientation="h",
+                barmode="stack",
+                color_discrete_map={"Private Brand": "#2D6A4F", "National Brand": "#E9C46A"},
+                labels={"share_pct": "Porsi Penjualan (%)", "segment_name": "", "brand_group": "Merek"},
+            )
+            fig_brand.update_traces(
+                texttemplate="%{x:.1f}%",
+                textposition="inside",
+                hovertemplate="<b>%{y}</b><br>%{fullData.name}: %{x:.1f}%<extra></extra>",
+            )
+            fig_brand.update_layout(
+                xaxis=dict(range=[0, 100]),
+                legend=dict(orientation="h", yanchor="bottom", y=-0.30, xanchor="center", x=0.5),
+            )
+            style_plotly(fig_brand, height=340)
+            st.plotly_chart(fig_brand, use_container_width=True)
+
+    priv_only = brand_agg[brand_agg["brand_group"] == "Private Brand"]
+    if not priv_only.empty:
+        top_priv_seg = priv_only.sort_values("share_pct", ascending=False).iloc[0]
+        priv_text = (
+            f"Segmen <b>{top_priv_seg['segment_name']}</b> paling reseptif terhadap produk "
+            f"<b>Private Brand</b> ({top_priv_seg['share_pct']:.1f}% dari omzetnya), "
+            f"sehingga cocok untuk paket bundel merek toko bermargin lebih tinggi."
+        )
+    else:
+        priv_text = "Gunakan Radar Chart dan komposisi departemen untuk membedakan penawaran tiap segmen."
+
+    dom_dept_top = top_depts[0] if top_depts else "utama"
+    render_insight(
+        f"Departemen <b>{dom_dept_top}</b> mendominasi keranjang belanja pada segmen terpilih. {priv_text}"
+    )
+
+
+# ==============================================================================
+# TAB 3 — CAMPAIGN & COUPON DEEP-DIVE
+# ==============================================================================
+with tab3:
+    col_hm, col_sc_disc = st.columns([1.05, 1.15])
+
+    with col_hm:
+        with st.container(border=True):
+            st.markdown("#### Heatmap Efektivitas (`segment_name × campaign_type`)")
+            pivot_hm = (
+                camp_filt.pivot(index="segment_name", columns="campaign_type", values="redemption_rate")
+                .fillna(0)
+                * 100
+            )
+            z_vals = pivot_hm.values
+            text_vals = [[f"{v:.2f}%" for v in row] for row in z_vals]
+
+            fig_hm = go.Figure(
+                data=go.Heatmap(
+                    z=z_vals,
+                    x=pivot_hm.columns.tolist(),
+                    y=pivot_hm.index.tolist(),
+                    text=text_vals,
+                    texttemplate="%{text}",
+                    textfont=dict(size=13, color="#132A13"),
+                    colorscale=GREEN_CREAM_SCALE,
+                    colorbar=dict(title="Redemption (%)"),
+                    hovertemplate=(
+                        "Segmen: <b>%{y}</b><br>"
+                        "Tipe Kampanye: <b>%{x}</b><br>"
+                        "Redemption Rate: <b>%{z:.2f}%</b>"
+                        "<extra></extra>"
+                    ),
+                )
+            )
+            fig_hm.update_layout(xaxis_title="Tipe Kampanye", yaxis_title="")
+            style_plotly(fig_hm, height=390)
+            st.plotly_chart(fig_hm, use_container_width=True)
+
+    with col_sc_disc:
+        with st.container(border=True):
+            st.markdown("#### Rasio Diskon vs Avg Basket Value")
+            fig_disc = px.scatter(
+                hh_filt,
+                x="disc_ratio",
+                y="avg_basket_value",
+                color="segment_name",
+                color_discrete_map=seg_color_map,
+                custom_data=["household_id", "monetary", "frequency"],
+                opacity=0.68,
+                labels={"disc_ratio": "Rasio Diskon", "avg_basket_value": "Avg Basket Value ($)", "segment_name": ""},
+            )
+            fig_disc.update_traces(
+                marker=dict(size=6),
+                hovertemplate=(
+                    "<b>HH ID: %{customdata[0]}</b><br>"
+                    "Rasio Diskon: %{x:.1%}<br>"
+                    "Avg Basket: $%{y:,.2f}<br>"
+                    "Monetary: $%{customdata[1]:,.0f} | Freq: %{customdata[2]:,}"
+                    "<extra></extra>"
+                ),
+            )
+
+            valid_xy = hh_filt[["disc_ratio", "avg_basket_value"]].dropna()
+            corr_val = 0.0
+            if len(valid_xy) >= 2:
+                slope, intercept = np.polyfit(valid_xy["disc_ratio"], valid_xy["avg_basket_value"], 1)
+                x_line = np.linspace(valid_xy["disc_ratio"].min(), valid_xy["disc_ratio"].max(), 50)
+                y_line = slope * x_line + intercept
+                corr_val = float(valid_xy["disc_ratio"].corr(valid_xy["avg_basket_value"]))
+                fig_disc.add_trace(
+                    go.Scatter(
+                        x=x_line,
+                        y=y_line,
+                        mode="lines",
+                        name=f"Tren Linear (r = {corr_val:.2f})",
+                        line=dict(color="#132A13", width=2.2, dash="dash"),
+                        hovertemplate="Tren Linear<br>Diskon: %{x:.1%}<br>Estimasi Basket: $%{y:,.2f}<extra></extra>",
+                    )
+                )
+
+            fig_disc.update_xaxes(tickformat=".0%")
+            fig_disc.update_layout(
+                legend=dict(orientation="h", yanchor="bottom", y=-0.24, xanchor="center", x=0.5)
+            )
+            style_plotly(fig_disc, height=390)
+            st.plotly_chart(fig_disc, use_container_width=True)
+
+    best_pair = camp_filt.sort_values("redemption_rate", ascending=False).iloc[0]
+    render_insight(
+        f"Kombinasi paling efektif saat ini adalah <b>{best_pair['segment_name']} × {best_pair['campaign_type']}</b> "
+        f"dengan <i>redemption rate</i> <b>{best_pair['redemption_rate']*100:.2f}%</b> "
+        f"({int(best_pair['redeemed_hh']):,} dari {int(best_pair['targeted_hh']):,} rumah tangga). "
+        f"Korelasi antara rasio diskon dan nilai keranjang tercatat <b>r = {corr_val:.2f}</b>."
+    )
+
+    with st.container(border=True):
+        st.markdown("#### 📥 Ekspor Daftar Target `household_id` Siap Eksekusi")
+        e1, e2 = st.columns([2.2, 1])
+        export_segs = e1.multiselect(
+            "Pilih Segmen Target Kampanye",
+            options=all_segments,
+            default=selected_segments,
+            key="export_target_segs",
+        )
+        export_df = hh_df[hh_df["segment_name"].isin(export_segs)].copy()
+        export_df["recommended_campaign"] = export_df["segment_name"].apply(lambda s: best_campaign_for_segment(s)[0])
+        export_cols = [
+            "household_id",
+            "segment_name",
+            "recommended_campaign",
+            "pred_redeem_prob",
+            "monetary",
+            "frequency",
+            "recency_days",
+            "avg_basket_value",
+            "disc_ratio",
+        ]
+        export_cols = [c for c in export_cols if c in export_df.columns]
+        export_ready = export_df[export_cols].sort_values(
+            by="pred_redeem_prob" if "pred_redeem_prob" in export_cols else "monetary",
+            ascending=False,
+        )
+
+        e2.write("")
+        e2.download_button(
+            label=f"⬇️ Download CSV ({len(export_ready):,} HH)",
+            data=export_ready.to_csv(index=False).encode("utf-8"),
+            file_name="fresh_market_target_households.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+        st.dataframe(export_ready.head(50), use_container_width=True, hide_index=True)
+
+
+# ==============================================================================
+# TAB 4 — WHAT-IF TARGETING & HOUSEHOLD SIMULATOR
+# ==============================================================================
+with tab4:
+    sub_tab_lookup, sub_tab_sim = st.tabs([
+        "🔍 Household Lookup & Scoring",
+        "🧮 Targeting Simulator",
+    ])
+
+    with sub_tab_lookup:
+        input_mode = st.radio(
+            "Pilih Mode Pencarian / Simulasi",
+            ["Pilih household_id Eksisting", "Geser Slider Profil (What-If)"],
+            horizontal=True,
+        )
+
+        col_in, col_out = st.columns([1.15, 1])
+
+        if input_mode == "Pilih household_id Eksisting":
+            with col_in:
+                with st.container(border=True):
+                    st.markdown("#### Cari Rumah Tangga")
+                    sel_hh_id = st.selectbox("Pilih `household_id`", hh_df["household_id"].tolist(), index=0)
+                    row = hh_df[hh_df["household_id"] == sel_hh_id].iloc[0]
+
+                    p1, p2 = st.columns(2)
+                    p1.metric("Recency", f"{int(row['recency_days'])} hari")
+                    p2.metric("Frequency", f"{int(row['frequency'])} baskets")
+                    p3, p4 = st.columns(2)
+                    p3.metric("Monetary", f"${row['monetary']:,.2f}")
+                    p4.metric("Disc Ratio", f"{row['disc_ratio']*100:.1f}%")
+                    st.caption(
+                        f"Usia: **{row.get('age', 'Unknown')}** | Income: **{row.get('income', 'Unknown')}** | "
+                        f"Komposisi: **{row.get('household_comp', 'Unknown')}** | Dept Dominan: **{row.get('dominant_dept', 'UNKNOWN')}**"
+                    )
+
+            pred_seg = row["segment_name"]
+            pred_prob = float(row["pred_redeem_prob"]) if "pred_redeem_prob" in row else float(row["redemption_rate"])
+            rec_camp, rec_rate = best_campaign_for_segment(pred_seg)
+            distance_note = "Data aktual pada dataset terklasterisasi."
+
+        else:
+            with col_in:
+                with st.container(border=True):
+                    st.markdown("#### Profil Pelanggan Manual (What-If)")
+                    in_rec = st.slider(
+                        "Recency (hari sejak belanja terakhir)",
+                        min_value=0,
+                        max_value=int(max(hh_df["recency_days"].max(), 365)),
+                        value=int(hh_df["recency_days"].median()),
+                    )
+                    in_freq = st.slider(
+                        "Frequency (jumlah keranjang belanja)",
+                        min_value=1,
+                        max_value=int(max(hh_df["frequency"].quantile(0.98), 100)),
+                        value=int(hh_df["frequency"].median()),
+                    )
+                    in_mon = st.slider(
+                        "Monetary (total nilai belanja $)",
+                        min_value=10.0,
+                        max_value=float(round(hh_df["monetary"].quantile(0.98), 0)),
+                        value=float(round(hh_df["monetary"].median(), 0)),
+                        step=10.0,
+                    )
+                    in_disc = st.slider(
+                        "Disc Ratio (proporsi diskon)",
+                        min_value=0.0,
+                        max_value=0.60,
+                        value=float(round(hh_df["disc_ratio"].median(), 2)),
+                        step=0.01,
+                    )
+
+            feat_cols = ["recency_days", "frequency", "monetary", "disc_ratio"]
+            means = hh_df[feat_cols].mean()
+            stds = hh_df[feat_cols].std().replace(0, 1)
+
+            centroids = hh_df.groupby("segment_name")[feat_cols].mean()
+            centroids_z = (centroids - means) / stds
+            user_vec_z = (
+                pd.Series({"recency_days": in_rec, "frequency": in_freq, "monetary": in_mon, "disc_ratio": in_disc})
+                - means
+            ) / stds
+            dists = np.sqrt(((centroids_z - user_vec_z) ** 2).sum(axis=1))
+
+            pred_seg = dists.idxmin()
+            min_dist = float(dists.min())
+            seg_sub = hh_df[hh_df["segment_name"] == pred_seg]
+            pred_prob = float(seg_sub["pred_redeem_prob"].mean()) if "pred_redeem_prob" in seg_sub.columns else float(seg_sub["is_redeemer"].mean())
+            rec_camp, rec_rate = best_campaign_for_segment(pred_seg)
+            distance_note = f"Jarak Euclidean terstandarisasi ke centroid segmen: {min_dist:.2f}"
+
+        with col_out:
+            with st.container(border=True):
+                st.markdown("#### Hasil Prediksi & Rekomendasi")
+                st.markdown(
+                    f"""
+                    <div class="pred-card">
+                        <h3>🏷️ {pred_seg}</h3>
+                        <p><b>Rekomendasi Kampanye:</b> <code>{rec_camp}</code> (histori redemption <b>{rec_rate*100:.2f}%</b>)</p>
+                        <p><b>Skor Probabilitas Redeem:</b> <b>{pred_prob*100:.1f}%</b></p>
+                        <p style="font-size:0.83rem; color:#52796F; margin-top:0.5rem;">{distance_note}</p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+                fig_gauge = go.Figure(
+                    go.Indicator(
+                        mode="gauge+number",
+                        value=pred_prob * 100,
+                        number={"suffix": "%", "font": {"size": 30, "color": "#132A13"}},
+                        title={"text": "Propensity Penebusan Kupon"},
+                        gauge={
+                            "axis": {"range": [0, 100]},
+                            "bar": {"color": "#2D6A4F"},
+                            "bgcolor": "#F3F4F6",
+                            "steps": [
+                                {"range": [0, 30], "color": "#F6F8F6"},
+                                {"range": [30, 65], "color": "#D8E8D8"},
+                                {"range": [65, 100], "color": "#95D5B2"},
+                            ],
+                        },
+                    )
+                )
+                style_plotly(fig_gauge, height=250, margin=dict(l=20, r=20, t=45, b=10))
+                st.plotly_chart(fig_gauge, use_container_width=True)
+
+    with sub_tab_sim:
+        st.info(
+            "ℹ️ **Catatan Simulasi:** Angka di bawah ini adalah **simulasi skenario berbasis data historis** "
+            "(rata-rata *avg_basket_value* dan *disc_ratio* per segmen), **bukan perhitungan laba bersih** "
+            "ataupun jaminan hasil kampanye di masa depan."
+        )
+
+        sc_col1, sc_col2 = st.columns([1, 1.45])
+
+        with sc_col1:
+            with st.container(border=True):
+                st.markdown("#### Atur Skenario Kampanye")
+                sim_segs = st.multiselect(
+                    "Kombinasi Segmen Target",
+                    options=all_segments,
+                    default=all_segments[:2] if len(all_segments) >= 2 else all_segments,
+                    key="sim_segs",
+                )
+                target_resp = st.slider("Asumsi Response Rate — Targeted (%)", 1.0, 50.0, 15.0, 0.5) / 100.0
+                mass_resp = st.slider("Asumsi Response Rate — Mass Blast (%)", 1.0, 30.0, 6.0, 0.5) / 100.0
+                op_cost = st.slider("Biaya Kirim / Distribusi per HH ($)", 0.0, 5.0, 0.50, 0.10)
+
+        if not sim_segs:
+            st.warning("Pilih minimal 1 segmen target untuk menjalankan simulasi.")
+        else:
+            n_mass = len(hh_df)
+            est_sales_mass = (n_mass * mass_resp) * hh_df["avg_basket_value"].mean()
+            disc_burden_mass = (est_sales_mass * hh_df["disc_ratio"].mean()) + (n_mass * op_cost)
+
+            t_df = hh_df[hh_df["segment_name"].isin(sim_segs)]
+            n_target = len(t_df)
+            est_sales_target = (n_target * target_resp) * t_df["avg_basket_value"].mean()
+            disc_burden_target = (est_sales_target * t_df["disc_ratio"].mean()) + (n_target * op_cost)
+
+            savings = disc_burden_mass - disc_burden_target
+            reach_cut = ((n_mass - n_target) / max(n_mass, 1)) * 100
+
+            with sc_col2:
+                m1, m2, m3 = st.columns(3)
+                with m1:
+                    render_kpi_card(
+                        "Jangkauan Targeted",
+                        f"{n_target:,} HH",
+                        f"Hemat jangkauan {reach_cut:.1f}% vs Mass",
+                        accent="#264653",
+                    )
+                with m2:
+                    render_kpi_card(
+                        "Penghematan Beban Diskon",
+                        fmt_currency_short(savings),
+                        f"Beban Targeted: {fmt_currency_short(disc_burden_target)}",
+                        accent="#2D6A4F",
+                    )
+                with m3:
+                    render_kpi_card(
+                        "Potensi Penjualan Targeted",
+                        fmt_currency_short(est_sales_target),
+                        f"vs Mass Blast: {fmt_currency_short(est_sales_mass)}",
+                        accent="#E9C46A",
+                    )
+
+                with st.container(border=True):
+                    comp_df = pd.DataFrame({
+                        "Metrik": [
+                            "Potensi Penjualan ($)",
+                            "Potensi Penjualan ($)",
+                            "Beban Diskon & Distribusi ($)",
+                            "Beban Diskon & Distribusi ($)",
+                        ],
+                        "Strategi": ["Targeted Campaign", "Mass Blast", "Targeted Campaign", "Mass Blast"],
+                        "Nilai": [est_sales_target, est_sales_mass, disc_burden_target, disc_burden_mass],
+                    })
                     fig_sim = px.bar(
                         comp_df,
                         x="Metrik",
@@ -1049,12 +2170,12 @@ elif page == "4. What-If Targeting & Household Simulator":
                         color="Strategi",
                         barmode="group",
                         text_auto="$,.0f",
-                        color_discrete_map={"Targeted": "#1b7837", "Mass Blast": "#9ca3af"}
+                        color_discrete_map={"Targeted Campaign": "#2D6A4F", "Mass Blast": "#A8B8AC"},
                     )
                     fig_sim.update_layout(
                         xaxis_title="",
                         yaxis_title="Nilai ($)",
-                        legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5)
+                        legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5),
                     )
-                    style_plotly(fig_sim, height=330)
+                    style_plotly(fig_sim, height=300)
                     st.plotly_chart(fig_sim, use_container_width=True)
