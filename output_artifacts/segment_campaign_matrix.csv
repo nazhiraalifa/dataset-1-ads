@@ -1,0 +1,12 @@
+segment_name,campaign_type,total_targeted,total_redeemed,redemption_rate
+At-Risk / Hibernating,Type A,105,1,0.009523809523809525
+At-Risk / Hibernating,Type B,21,0,0.0
+Loyal High-Spenders,Type A,641,442,0.6895475819032761
+Loyal High-Spenders,Type B,544,120,0.22058823529411764
+Loyal High-Spenders,Type C,130,24,0.18461538461538463
+Promo Hunters,Type A,2092,132,0.06309751434034416
+Promo Hunters,Type B,1361,28,0.020573108008817047
+Promo Hunters,Type C,344,9,0.02616279069767442
+Regular Everyday Shoppers,Type A,807,29,0.03593556381660471
+Regular Everyday Shoppers,Type B,440,6,0.013636363636363636
+Regular Everyday Shoppers,Type C,99,1,0.010101010101010102
