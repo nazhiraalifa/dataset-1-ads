@@ -42,9 +42,14 @@ st.markdown(
         }
 
         .block-container {
-            padding-top: 1.25rem;
+            padding-top: 4rem !important;
             padding-bottom: 2.5rem;
             max-width: 1400px;
+        }
+
+        /* Opsional: buat header transparan agar tidak memotong warna background */
+        header[data-testid="stHeader"] {
+            background: rgba(0, 0, 0, 0);
         }
 
         /* Hero Banner gradasi hijau hutan */
