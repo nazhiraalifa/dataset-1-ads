@@ -312,13 +312,23 @@ if page == "1. Executive Overview":
                 hole=0.55,
                 color="segment_name",
                 color_discrete_map=seg_color_map,
-                hover_data={"n_households": ":,", "avg_basket": ":$.2f"}
+                custom_data=["n_households", "avg_basket"]
             )
             fig_donut.update_traces(
                 textposition="inside",
                 textinfo="percent",
-                hovertemplate="<b>%{label}</b><br>Omzet: $%{value:,.0f} (%{percent})<br>Rumah Tangga: %{customdata[0][0]:,}<extra></extra>"
+                hovertemplate=(
+                    "<b>%{label}</b><br>"
+                    "Omzet: $%{value:,.0f} (%{percent})<br>"
+                    "Rumah Tangga: %{customdata[0][0]:,}<br>"
+                    "Avg Basket: $%{customdata[0][1]:,.2f}"
+                    "<extra></extra>"
+                )
             )
+            fig_donut.update_layout(
+                legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5)
+            )
+            style_plotly(fig_donut, height=415)
             fig_donut.update_layout(
                 legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5)
             )
