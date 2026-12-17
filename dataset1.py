@@ -246,35 +246,68 @@ def render_kpi_card(label: str, value: str, sub: str, accent: str = "#2D6A4F"):
 
 
 def render_insight(text: str):
-    st.markdown(f'<div class="insight-box">💡 <strong>Key Takeaway:</strong> {text}</div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="insight-box">💡 <strong>Key Takeaway:</strong> {text}</div>',
+        unsafe_allow_html=True,
+    )
 
 
 # ==============================================================================
-# LOAD DATA (DENGAN @st.cache_data)
+# LOAD DATA (OTOMATIS DETEKSI FOLDER & NORMALISASI KOLOM REPO)
 # ==============================================================================
 @st.cache_data(show_spinner="Memuat data Fresh Market Analytics...")
 def load_all_data():
     script_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
-    
-    # Otomatis cek di folder utama ATAU di dalam subfolder output_artifacts
-    if os.path.exists(os.path.join(script_dir, "output_artifacts", "clean_households_clustered.csv")):
-        base_dir = os.path.join(script_dir, "output_artifacts")
-    else:
-        base_dir = script_dir
+
+    # Otomatis cari di root repo ATAU di dalam subfolder output_artifacts/
+    candidates = [
+        script_dir,
+        os.path.join(script_dir, "output_artifacts"),
+        os.path.join(script_dir, "data"),
+    ]
+    base_dir = script_dir
+    for cand in candidates:
+        if os.path.exists(os.path.join(cand, "clean_households_clustered.csv")):
+            base_dir = cand
+            break
 
     hh = pd.read_csv(os.path.join(base_dir, "clean_households_clustered.csv"))
     weekly = pd.read_csv(os.path.join(base_dir, "weekly_trends.csv"))
     prod_mix = pd.read_csv(os.path.join(base_dir, "segment_product_mix.csv"))
     camp_mat = pd.read_csv(os.path.join(base_dir, "segment_campaign_matrix.csv"))
 
+    # --- Normalisasi clean_households_clustered.csv ---
     hh["household_id"] = hh["household_id"].astype(str)
     hh["segment_name"] = hh["segment_name"].fillna("Unknown").astype(str)
-    weekly["segment_name"] = weekly["segment_name"].fillna("Unknown").astype(str)
+    if "pred_redeem_prob" not in hh.columns and "redeem_prob" in hh.columns:
+        hh["pred_redeem_prob"] = hh["redeem_prob"]
+    for c in ["age", "income", "household_comp", "dominant_dept"]:
+        if c in hh.columns:
+            hh[c] = hh[c].fillna("Unknown").astype(str)
+
+    # --- Normalisasi weekly_trends.csv ---
+    if "sales_value" not in weekly.columns and "total_sales" in weekly.columns:
+        weekly["sales_value"] = weekly["total_sales"]
+    if "n_baskets" not in weekly.columns and "total_baskets" in weekly.columns:
+        weekly["n_baskets"] = weekly["total_baskets"]
+    if "segment_name" not in weekly.columns:
+        weekly["segment_name"] = "All Segments"
+    else:
+        weekly["segment_name"] = weekly["segment_name"].fillna("Unknown").astype(str)
+
+    # --- Normalisasi segment_product_mix.csv ---
     prod_mix["segment_name"] = prod_mix["segment_name"].fillna("Unknown").astype(str)
     prod_mix["department"] = prod_mix["department"].fillna("UNKNOWN").astype(str)
-    prod_mix["brand"] = prod_mix["brand"].fillna("National").astype(str)
+    if "sales_value" not in prod_mix.columns and "total_sales" in prod_mix.columns:
+        prod_mix["sales_value"] = prod_mix["total_sales"]
+
+    # --- Normalisasi segment_campaign_matrix.csv ---
     camp_mat["segment_name"] = camp_mat["segment_name"].fillna("Unknown").astype(str)
     camp_mat["campaign_type"] = camp_mat["campaign_type"].fillna("Unknown").astype(str)
+    if "targeted_hh" not in camp_mat.columns and "total_targeted" in camp_mat.columns:
+        camp_mat["targeted_hh"] = camp_mat["total_targeted"]
+    if "redeemed_hh" not in camp_mat.columns and "total_redeemed" in camp_mat.columns:
+        camp_mat["redeemed_hh"] = camp_mat["total_redeemed"]
 
     return hh, weekly, prod_mix, camp_mat
 
@@ -283,8 +316,8 @@ try:
     hh_df, weekly_df, prod_mix_df, camp_mat_df = load_all_data()
 except FileNotFoundError as exc:
     st.error(
-        f"File CSV tidak ditemukan di direktori yang sama dengan `app.py`: {exc}\n\n"
-        "Pastikan 4 file berikut berada sejajar dengan `app.py`: "
+        f"File CSV tidak ditemukan: {exc}\n\n"
+        "Pastikan 4 file berikut tersedia di folder utama repo atau di dalam folder `output_artifacts/`: "
         "`clean_households_clustered.csv`, `weekly_trends.csv`, "
         "`segment_product_mix.csv`, dan `segment_campaign_matrix.csv`."
     )
@@ -297,7 +330,6 @@ seg_color_map = {
     seg: SEGMENT_PALETTE[i % len(SEGMENT_PALETTE)]
     for i, seg in enumerate(all_segments)
 }
-
 
 # ==============================================================================
 # HERO BANNER + POPOVER FILTER COMPACT
@@ -339,7 +371,11 @@ if not selected_campaigns:
 
 # Data terfilter global
 hh_filt = hh_df[hh_df["segment_name"].isin(selected_segments)].copy()
-weekly_filt = weekly_df[weekly_df["segment_name"].isin(selected_segments)].copy()
+if "All Segments" in weekly_df["segment_name"].unique():
+    weekly_filt = weekly_df.copy()
+else:
+    weekly_filt = weekly_df[weekly_df["segment_name"].isin(selected_segments)].copy()
+
 prod_filt = prod_mix_df[prod_mix_df["segment_name"].isin(selected_segments)].copy()
 camp_filt = camp_mat_df[
     (camp_mat_df["segment_name"].isin(selected_segments))
@@ -371,10 +407,14 @@ tab1, tab2, tab3, tab4 = st.tabs([
 with tab1:
     total_sales = hh_filt["monetary"].sum()
     active_hh = hh_filt["household_id"].nunique()
-    total_baskets_w = weekly_filt["n_baskets"].sum()
-    total_disc_w = weekly_filt["total_discount"].sum()
-    total_sales_w = weekly_filt["sales_value"].sum()
-    disc_pct = (total_disc_w / max(total_sales_w, 1e-9)) * 100
+    total_baskets = hh_filt["frequency"].sum()
+
+    if "total_discount" in hh_filt.columns:
+        total_disc = hh_filt["total_discount"].sum()
+    else:
+        total_disc = weekly_filt["total_discount"].sum()
+
+    disc_pct = (total_disc / max(total_sales, 1e-9)) * 100
     avg_red_pct = hh_filt["redemption_rate"].mean() * 100
     share_hh_pct = (active_hh / max(hh_df["household_id"].nunique(), 1)) * 100
     redeemer_share_pct = hh_filt["is_redeemer"].mean() * 100
@@ -384,7 +424,7 @@ with tab1:
         render_kpi_card(
             "Total Penjualan",
             fmt_currency_short(total_sales),
-            f"{total_baskets_w:,.0f} keranjang belanja",
+            f"{total_baskets:,.0f} keranjang belanja",
             accent="#2D6A4F",
         )
     with c2:
@@ -398,7 +438,7 @@ with tab1:
         render_kpi_card(
             "Rasio Diskon vs Omzet",
             f"{disc_pct:.2f}%",
-            f"Total diskon {fmt_currency_short(total_disc_w)}",
+            f"Total diskon {fmt_currency_short(total_disc)}",
             accent="#E9C46A",
         )
     with c4:
@@ -469,7 +509,7 @@ with tab1:
                 .sort_values("total_sales", ascending=False)
             )
 
-            # Gunakan list untuk hover_data + hovertemplate agar bebas AttributeError di Plotly
+            # Menggunakan custom_data (list) agar bebas AttributeError di Plotly Express
             fig_donut = px.pie(
                 seg_rev,
                 names="segment_name",
@@ -477,7 +517,7 @@ with tab1:
                 hole=0.56,
                 color="segment_name",
                 color_discrete_map=seg_color_map,
-                hover_data=["n_hh", "avg_basket"],
+                custom_data=["n_hh", "avg_basket"],
             )
             fig_donut.update_traces(
                 textposition="inside",
@@ -502,7 +542,6 @@ with tab1:
             style_plotly(fig_donut, height=390)
             st.plotly_chart(fig_donut, use_container_width=True)
 
-    # Insight dinamis Tab 1
     top_seg_row = seg_rev.iloc[0]
     top_seg_share = (top_seg_row["total_sales"] / max(total_sales, 1e-9)) * 100
     peak_week_row = weekly_agg.sort_values("sales_value", ascending=False).iloc[0]
@@ -693,15 +732,27 @@ with tab2:
     with col_brand:
         with st.container(border=True):
             st.markdown("#### Rasio Private vs National Brand")
-            bm_tmp = prod_filt.copy()
-            bm_tmp["brand_group"] = np.where(
-                bm_tmp["brand"].str.lower().str.contains("private", na=False),
-                "Private Brand",
-                "National Brand",
-            )
-            brand_agg = bm_tmp.groupby(["segment_name", "brand_group"], as_index=False)["sales_value"].sum()
-            brand_totals = brand_agg.groupby("segment_name")["sales_value"].transform("sum")
-            brand_agg["share_pct"] = (brand_agg["sales_value"] / brand_totals.replace(0, 1)) * 100
+            if "brand" in prod_filt.columns:
+                bm_tmp = prod_filt.copy()
+                bm_tmp["brand_group"] = np.where(
+                    bm_tmp["brand"].astype(str).str.lower().str.contains("private", na=False),
+                    "Private Brand",
+                    "National Brand",
+                )
+                brand_agg = bm_tmp.groupby(["segment_name", "brand_group"], as_index=False)["sales_value"].sum()
+                brand_totals = brand_agg.groupby("segment_name")["sales_value"].transform("sum")
+                brand_agg["share_pct"] = (brand_agg["sales_value"] / brand_totals.replace(0, 1)) * 100
+            else:
+                # Fallback akurat dari private_brand_ratio pada clean_households_clustered.csv
+                b_seg = hh_filt.groupby("segment_name", as_index=False)["private_brand_ratio"].mean()
+                b_seg["Private Brand"] = b_seg["private_brand_ratio"] * 100
+                b_seg["National Brand"] = (1 - b_seg["private_brand_ratio"]) * 100
+                brand_agg = b_seg.melt(
+                    id_vars="segment_name",
+                    value_vars=["Private Brand", "National Brand"],
+                    var_name="brand_group",
+                    value_name="share_pct",
+                )
 
             fig_brand = px.bar(
                 brand_agg,
@@ -725,16 +776,16 @@ with tab2:
             style_plotly(fig_brand, height=340)
             st.plotly_chart(fig_brand, use_container_width=True)
 
-    # Insight dinamis Tab 2
     priv_only = brand_agg[brand_agg["brand_group"] == "Private Brand"]
     if not priv_only.empty:
         top_priv_seg = priv_only.sort_values("share_pct", ascending=False).iloc[0]
         priv_text = (
-            f"Segmen <b>{top_priv_seg['segment_name']}</b> memiliki adopsi <b>Private Brand</b> tertinggi "
-            f"(<b>{top_priv_seg['share_pct']:.1f}%</b>), menjadikannya target utama promosi merek toko bermargin tinggi."
+            f"Segmen <b>{top_priv_seg['segment_name']}</b> paling reseptif terhadap produk "
+            f"<b>Private Brand</b> (<b>{top_priv_seg['share_pct']:.1f}%</b>), "
+            f"sehingga cocok untuk paket bundel merek toko bermargin lebih tinggi."
         )
     else:
-        priv_text = "Gunakan perbandingan Radar Chart dan departemen dominan untuk membedakan paket penawaran tiap segmen."
+        priv_text = "Gunakan Radar Chart dan komposisi departemen untuk membedakan penawaran tiap segmen."
 
     dom_dept_top = top_depts[0] if top_depts else "utama"
     render_insight(
@@ -830,16 +881,14 @@ with tab3:
             style_plotly(fig_disc, height=390)
             st.plotly_chart(fig_disc, use_container_width=True)
 
-    # Insight dinamis Tab 3
     best_pair = camp_filt.sort_values("redemption_rate", ascending=False).iloc[0]
     render_insight(
-        f"Kombinasi paling efektif adalah <b>{best_pair['segment_name']} × {best_pair['campaign_type']}</b> "
+        f"Kombinasi paling efektif saat ini adalah <b>{best_pair['segment_name']} × {best_pair['campaign_type']}</b> "
         f"dengan <i>redemption rate</i> <b>{best_pair['redemption_rate']*100:.2f}%</b> "
         f"({int(best_pair['redeemed_hh']):,} dari {int(best_pair['targeted_hh']):,} rumah tangga). "
         f"Korelasi antara rasio diskon dan nilai keranjang tercatat <b>r = {corr_val:.2f}</b>."
     )
 
-    # Panel Ekspor Target Audiens
     with st.container(border=True):
         st.markdown("#### 📥 Ekspor Daftar Target `household_id` Siap Eksekusi")
         e1, e2 = st.columns([2.2, 1])
@@ -1044,12 +1093,10 @@ with tab4:
         if not sim_segs:
             st.warning("Pilih minimal 1 segmen target untuk menjalankan simulasi.")
         else:
-            # Skenario Mass Blast (seluruh rumah tangga)
             n_mass = len(hh_df)
             est_sales_mass = (n_mass * mass_resp) * hh_df["avg_basket_value"].mean()
             disc_burden_mass = (est_sales_mass * hh_df["disc_ratio"].mean()) + (n_mass * op_cost)
 
-            # Skenario Targeted (segmen terpilih)
             t_df = hh_df[hh_df["segment_name"].isin(sim_segs)]
             n_target = len(t_df)
             est_sales_target = (n_target * target_resp) * t_df["avg_basket_value"].mean()
