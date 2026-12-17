@@ -1093,12 +1093,6 @@ with tab4:
                         y="Nilai",
                         color="Strategi",
                         barmode="group",
-                        fig_sim = px.bar(
-                        comp_df,
-                        x="Metrik",
-                        y="Nilai",
-                        color="Strategi",
-                        barmode="group",
                         text_auto="$,.0f",
                         color_discrete_map={"Targeted Campaign": "#2D6A4F", "Mass Blast": "#A8B8AC"},
                     )
