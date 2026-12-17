@@ -1093,7 +1093,7 @@ with tab4:
                         y="Nilai",
                         color="Strategi",
                         barmode="group",
-                        text_auto="$,### 1. `app.py`
+                        text_auto="$,### 1. `dataset1.py`
 
 ```python
 import os
