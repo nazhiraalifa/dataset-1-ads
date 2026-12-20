@@ -1,80 +1,44 @@
 # 🌿 Fresh Market Analytics
 
-
-
 An interactive Streamlit dashboard for grocery retail customer segmentation using K-Prototypes, dual-denominator campaign effectiveness evaluation, category-affinity coupon curation, and coupon redemption prediction & simulation (Logistic Regression & Decision Tree).
-
-
 
 This project is an implementation of the Final Project for Statistical Data Analysis K 2026 (Group 3).
 
-
-
 ## Key Features
-
-
 
 The dashboard consists of 4 main tabs integrated with global filters (Customer Segments & Campaign Types):
 
-
-
 1. Executive Overview
-
    - Key KPIs: Total Sales, Active Households, Discount-to-Gross Ratio, and Redeemer Proportion (CR).
-
    - Interactive weekly sales trend chart with a range slider.
-
    - Revenue contribution distribution by customer segment.
 
-
-
 2. Segment Explorer & Product Mix
-
    - Interactive cluster scatter plot in 2D and 3D modes (PCA / RFM).
-
    - Radar Chart to compare the profiles of two segments side-by-side.
-
    - Top Department composition, Private vs. National Brand ratio, and Top Product Categories per segment.
 
-
-
 3. Campaign, Coupon & Models
-
    - Campaign effectiveness heatmap with dual-denominator options (Pair Level vs. Unique HH Level).
-
    - Correlation analysis between discount ratio and Average Basket Value.
-
    - Overall campaign performance summary, Redeemer vs. Non-Redeemer basket comparison, and coupon curation guide.
-
    - Predictive model evaluation (Logistic Regression vs. Decision Tree) along with the coefficient & odds ratio inference table.
-
    - Download CSV feature for an actionable list of target household_id entries.
 
-
-
 4. What-If Targeting & Household Simulator
-
    - Household Lookup & Scoring: View profiles and coupon redemption probability scores of existing households.
-
    - What-If Profile Simulator: Adjust sliders for recency_days, frequency, monetary, disc_ratio, private_brand_share, and dominant department to predict customer segment and redemption probability in real-time.
-
    - Targeting Simulator: Compare Targeted Campaign vs. Mass Blast scenarios based on reach, potential sales, and discount/distribution cost efficiency.
-
-
 
 ## Repository Structure
 
-
-
-.
-
-|-- app.py                              # Main Streamlit application
+`|-- app.py                              # Main Streamlit application
 
 |-- requirements.txt                    # Python dependencies
 
 |-- README.md                           # Project documentation
 
-`-- output_artifacts/                   # Data & model artifacts from the notebook
+-- output_artifacts/                   # Data & model artifacts from the notebook
 
     |-- hh_master_clustered.csv         # Master household data + cluster labels
 
@@ -112,22 +76,14 @@ The dashboard consists of 4 main tabs integrated with global filters (Customer S
 
     |-- logit_scaler.pkl                # Scaler for Logistic Regression
 
-    `-- dt_model.pkl                    # Decision Tree model
-
-
+    -- dt_model.pkl                    # Decision Tree model`
 
 Note: The application includes defensive data loading and automatic fallback mechanisms if some optional artifacts are missing or if .pkl library versions differ.
 
-
-
 ## How to Run Locally
 
-
-
 1. Clone this repository
-
    git clone <your-repository-url>
-
    cd <your-repo-folder>
 
 
