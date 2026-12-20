@@ -6,6 +6,31 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from pathlib import Path
+import streamlit as st
+
+BASE_DIR = Path(__file__).parent
+ARTIFACT_DIR = BASE_DIR / "output_artifacts"
+
+@st.cache_resource
+def load_pkl_models():
+    models = {}
+    file_map = {
+        "kproto": "kproto_model.pkl",
+        "scaler": "scaler.pkl",
+        "meta": "simulator_meta.pkl",
+    }
+    for key, fname in file_map.items():
+        fpath = ARTIFACT_DIR / fname
+        if fpath.exists():
+            try:
+                models[key] = joblib.load(fpath)
+            except Exception as e:
+                st.warning(f"Gagal memuat {fpath.name}: {e}")
+    return models
+
+pkl_models = load_pkl_models()
+
 # ==============================================================================
 # KONFIGURASI HALAMAN
 # ==============================================================================
