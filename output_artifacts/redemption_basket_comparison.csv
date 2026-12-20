@@ -1,0 +1,9 @@
+segment_name,is_redemption_day,n_baskets,mean_abv,median_abv,mean_disc_ratio_pct,mean_coupon_disc,Status_Hari
+At-Risk / Low-Activity,0,570,16.950719298245613,10.295,14.660788347416801,0.06929824561403508,Hari Biasa (Dalam Jendela)
+At-Risk / Low-Activity,1,3,41.846666666666664,50.75,11.61516609757304,2.1666666666666665,Hari Penebusan Kupon
+Loyal High-Spenders,0,11950,33.41629288702929,22.86,13.61698943792434,0.305218410041841,Hari Biasa (Dalam Jendela)
+Loyal High-Spenders,1,1059,80.31282341831917,72.19,18.311037404355723,3.3005288007554294,Hari Penebusan Kupon
+Promo Hunters,0,37411,22.549301542327125,13.98,13.4516648218073,0.08238913688487344,Hari Biasa (Dalam Jendela)
+Promo Hunters,1,193,51.41580310880829,34.99,20.085732064485573,1.8027461139896372,Hari Penebusan Kupon
+Regular Everyday Shoppers,0,14353,48.23198704103672,31.49,11.366815007865771,0.11773775517313455,Hari Biasa (Dalam Jendela)
+Regular Everyday Shoppers,1,128,96.0925,85.735,14.532055336695455,2.27765625,Hari Penebusan Kupon
