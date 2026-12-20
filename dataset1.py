@@ -1,4 +1,5 @@
 import os
+import joblib
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -265,9 +266,6 @@ def read_first_existing(base_dir: str, filenames: list[str]) -> pd.DataFrame:
 # ==============================================================================
 # LOAD DATA (SELARAS DENGAN BAB 9 NOTEBOOK FINAL_PROJECT_ADS)
 # ==============================================================================
-@st.cache_data(show_spinner="Memuat data Fresh Market Analytics...")
-import joblib
-
 @st.cache_resource(show_spinner=False)
 def load_pkl_models(base_dir: str):
     """Muat model .pkl (otomatis deteksi kproto_model.pkl / kprototypes_model.pkl)."""
@@ -291,6 +289,7 @@ def load_pkl_models(base_dir: str):
     except Exception as e:
         models["load_error"] = str(e)
     return models
+    
 def load_all_data():
     script_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
 
