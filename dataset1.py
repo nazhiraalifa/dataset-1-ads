@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
@@ -6,33 +7,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from pathlib import Path
-import streamlit as st
-
-BASE_DIR = Path(__file__).parent
-ARTIFACT_DIR = BASE_DIR / "output_artifacts"
-
-@st.cache_resource
-def load_pkl_models():
-    models = {}
-    file_map = {
-        "kproto": "kproto_model.pkl",
-        "scaler": "scaler.pkl",
-        "meta": "simulator_meta.pkl",
-    }
-    for key, fname in file_map.items():
-        fpath = ARTIFACT_DIR / fname
-        if fpath.exists():
-            try:
-                models[key] = joblib.load(fpath)
-            except Exception as e:
-                st.warning(f"Gagal memuat {fpath.name}: {e}")
-    return models
-
-pkl_models = load_pkl_models()
-
 # ==============================================================================
-# KONFIGURASI HALAMAN
+# KONFIGURASI HALAMAN (WAJIB PERINTAH STREAMLIT PERTAMA)
 # ==============================================================================
 st.set_page_config(
     page_title="Fresh Market Analytics",
@@ -280,77 +256,105 @@ def render_insight(text: str):
     )
 
 
-def read_first_existing(base_dir: str, filenames: list[str]) -> pd.DataFrame:
+def resolve_artifact_dir() -> Path:
+    script_dir = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
+    candidates = [
+        script_dir / "output_artifacts",
+        script_dir,
+        script_dir / "output_final",
+        script_dir / "data",
+    ]
+    marker_files = ["clean_households_clustered.csv", "hh_master_clustered.csv"]
+    for cand in candidates:
+        if any((cand / m).exists() for m in marker_files):
+            return cand
+    return script_dir / "output_artifacts"
+
+
+def read_first_existing(base_dir: Path, filenames: list[str]) -> pd.DataFrame:
     for fname in filenames:
-        path = os.path.join(base_dir, fname)
-        if os.path.exists(path):
+        path = base_dir / fname
+        if path.exists():
             return pd.read_csv(path)
     raise FileNotFoundError(f"Tidak ditemukan salah satu file: {filenames} di {base_dir}")
 
 
 # ==============================================================================
-# LOAD DATA (SELARAS DENGAN BAB 9 NOTEBOOK FINAL_PROJECT_ADS)
+# LOAD ARTIFACTS (CSV & PKL DARI output_artifacts/)
 # ==============================================================================
 @st.cache_resource(show_spinner=False)
-def load_pkl_models(base_dir: str):
-    """Muat model .pkl (otomatis deteksi kproto_model.pkl / kprototypes_model.pkl)."""
+def load_pkl_models(base_dir_str: str) -> dict:
+    """Muat file .pkl dari output_artifacts tanpa memicu panggilan UI sebelum set_page_config."""
+    base_dir = Path(base_dir_str)
     models = {}
-    try:
-        for fname in ["kprototypes_model.pkl", "kproto_model.pkl"]:
-            p = os.path.join(base_dir, fname)
-            if os.path.exists(p):
-                models["kproto"] = joblib.load(p)
+    errors = []
+
+    file_candidates = {
+        "kproto": ["kproto_model.pkl", "kprototypes_model.pkl"],
+        "scaler": ["scaler.pkl"],
+        "meta": ["simulator_meta.pkl"],
+        "logit": ["logit_balanced_model.pkl"],
+        "logit_scaler": ["logit_scaler.pkl"],
+    }
+
+    for key, names in file_candidates.items():
+        for fname in names:
+            fpath = base_dir / fname
+            if fpath.exists():
+                try:
+                    models[key] = joblib.load(fpath)
+                except Exception as e:
+                    errors.append(f"{fname}: {e}")
                 break
 
-        for key, fname in [
-            ("scaler", "scaler.pkl"),
-            ("meta", "simulator_meta.pkl"),
-            ("logit", "logit_balanced_model.pkl"),
-            ("logit_scaler", "logit_scaler.pkl"),
-        ]:
-            p = os.path.join(base_dir, fname)
-            if os.path.exists(p):
-                models[key] = joblib.load(p)
-    except Exception as e:
-        models["load_error"] = str(e)
+    if errors:
+        models["load_error"] = " | ".join(errors)
     return models
-    
-def load_all_data():
-    script_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
 
-    candidates = [
-        script_dir,
-        os.path.join(script_dir, "output_artifacts"),
-        os.path.join(script_dir, "output_final"),
-        os.path.join(script_dir, "data"),
-    ]
-    base_dir = script_dir
-    for cand in candidates:
-        if os.path.exists(os.path.join(cand, "hh_master_clustered.csv")) or os.path.exists(
-            os.path.join(cand, "clean_households_clustered.csv")
-        ):
-            base_dir = cand
-            break
 
-    hh = read_first_existing(base_dir, ["hh_master_clustered.csv", "clean_households_clustered.csv"])
-    weekly = read_first_existing(base_dir, ["weekly_trend.csv", "weekly_trends.csv"])
+@st.cache_data(show_spinner=False)
+def load_all_data(base_dir_str: str):
+    base_dir = Path(base_dir_str)
+
+    hh = read_first_existing(base_dir, ["clean_households_clustered.csv", "hh_master_clustered.csv"])
+    weekly = read_first_existing(base_dir, ["weekly_trends.csv", "weekly_trend.csv"])
     prod_mix = read_first_existing(base_dir, ["segment_product_mix.csv"])
-    camp_mat = read_first_existing(base_dir, ["segment_campaign_efficiency.csv", "segment_campaign_matrix.csv"])
+    camp_mat = read_first_existing(base_dir, ["segment_campaign_matrix.csv", "segment_campaign_efficiency.csv"])
 
-    # Opsional: panduan kurasi kupon dari Bab 7C
-    curation_path = os.path.join(base_dir, "coupon_curation_guide.csv")
-    curation_df = pd.read_csv(curation_path) if os.path.exists(curation_path) else pd.DataFrame()
+    curation_path = base_dir / "coupon_curation_guide.csv"
+    curation_df = pd.read_csv(curation_path) if curation_path.exists() else pd.DataFrame()
 
-    # --- Normalisasi hh_master_clustered.csv ---
+    # --- Normalisasi clean_households_clustered.csv ---
     hh["household_id"] = hh["household_id"].astype(str)
     hh["segment_name"] = hh["segment_name"].fillna("Unknown").astype(str)
 
-    if "redemption_rate" not in hh.columns and "campaign_redemption_rate" in hh.columns:
-        hh["redemption_rate"] = hh["campaign_redemption_rate"]
-    if "is_redeemer" not in hh.columns and "has_redeemed" in hh.columns:
-        hh["is_redeemer"] = hh["has_redeemed"]
-    if "private_brand_ratio" not in hh.columns and "private_brand_share" in hh.columns:
-        hh["private_brand_ratio"] = hh["private_brand_share"]
+    if "avg_basket_value" not in hh.columns:
+        hh["avg_basket_value"] = hh["monetary"] / hh["frequency"].replace(0, 1)
+    if "disc_ratio" not in hh.columns:
+        hh["disc_ratio"] = 0.0
+    hh["disc_ratio"] = pd.to_numeric(hh["disc_ratio"], errors="coerce").fillna(0.0)
+
+    if "redemption_rate" not in hh.columns:
+        if "campaign_redemption_rate" in hh.columns:
+            hh["redemption_rate"] = hh["campaign_redemption_rate"]
+        else:
+            hh["redemption_rate"] = 0.0
+    hh["redemption_rate"] = pd.to_numeric(hh["redemption_rate"], errors="coerce").fillna(0.0)
+
+    if "is_redeemer" not in hh.columns:
+        if "has_redeemed" in hh.columns:
+            hh["is_redeemer"] = hh["has_redeemed"]
+        else:
+            hh["is_redeemer"] = (hh["redemption_rate"] > 0).astype(int)
+    hh["is_redeemer"] = pd.to_numeric(hh["is_redeemer"], errors="coerce").fillna(0.0)
+
+    if "private_brand_ratio" not in hh.columns:
+        if "private_brand_share" in hh.columns:
+            hh["private_brand_ratio"] = hh["private_brand_share"]
+        else:
+            hh["private_brand_ratio"] = 0.0
+    hh["private_brand_ratio"] = pd.to_numeric(hh["private_brand_ratio"], errors="coerce").fillna(0.0)
+
     if "dominant_dept" not in hh.columns and "top_department" in hh.columns:
         hh["dominant_dept"] = hh["top_department"]
     if "total_discount" not in hh.columns and "total_disc" in hh.columns:
@@ -365,13 +369,18 @@ def load_all_data():
         if c in hh.columns:
             hh[c] = hh[c].fillna("Unknown").astype(str)
 
-    # --- Normalisasi weekly_trend.csv ---
+    # --- Normalisasi weekly_trends.csv ---
+    if "week" not in weekly.columns:
+        for cand in ["week_no", "WEEK_NO", "week_num"]:
+            if cand in weekly.columns:
+                weekly = weekly.rename(columns={cand: "week"})
+                break
     if "sales_value" not in weekly.columns and "total_sales" in weekly.columns:
         weekly["sales_value"] = weekly["total_sales"]
-    if "total_discount" not in weekly.columns and "total_disc" in weekly.columns:
-        weekly["total_discount"] = weekly["total_disc"]
-    if "n_baskets" not in weekly.columns and "total_baskets" in weekly.columns:
-        weekly["n_baskets"] = weekly["total_baskets"]
+    if "total_discount" not in weekly.columns:
+        weekly["total_discount"] = weekly["total_disc"] if "total_disc" in weekly.columns else 0.0
+    if "n_baskets" not in weekly.columns:
+        weekly["n_baskets"] = weekly["total_baskets"] if "total_baskets" in weekly.columns else 0.0
     if "segment_name" not in weekly.columns:
         weekly["segment_name"] = "All Segments"
     else:
@@ -379,17 +388,22 @@ def load_all_data():
 
     # --- Normalisasi segment_product_mix.csv ---
     prod_mix["segment_name"] = prod_mix["segment_name"].fillna("Unknown").astype(str)
+    if "department" not in prod_mix.columns and "DEPARTMENT" in prod_mix.columns:
+        prod_mix["department"] = prod_mix["DEPARTMENT"]
     prod_mix["department"] = prod_mix["department"].fillna("UNKNOWN").astype(str)
     if "sales_value" not in prod_mix.columns and "total_sales" in prod_mix.columns:
         prod_mix["sales_value"] = prod_mix["total_sales"]
 
-    # --- Normalisasi segment_campaign_efficiency.csv ---
+    # --- Normalisasi segment_campaign_matrix.csv ---
     camp_mat["segment_name"] = camp_mat["segment_name"].fillna("Unknown").astype(str)
     camp_mat["campaign_type"] = camp_mat["campaign_type"].fillna("Unknown").astype(str)
 
     if "pair_redemption_rate_%" not in camp_mat.columns and "redemption_rate" in camp_mat.columns:
         max_rr = camp_mat["redemption_rate"].max()
         camp_mat["pair_redemption_rate_%"] = camp_mat["redemption_rate"] * (100.0 if max_rr <= 1.0 else 1.0)
+    elif "pair_redemption_rate_%" not in camp_mat.columns:
+        camp_mat["pair_redemption_rate_%"] = 0.0
+
     if "hh_redemption_rate_%" not in camp_mat.columns:
         camp_mat["hh_redemption_rate_%"] = camp_mat["pair_redemption_rate_%"]
 
@@ -407,15 +421,20 @@ def load_all_data():
     return hh, weekly, prod_mix, camp_mat, curation_df
 
 
+ARTIFACT_DIR = resolve_artifact_dir()
+
 try:
-    hh_df, weekly_df, prod_mix_df, camp_mat_df, curation_df = load_all_data()
+    hh_df, weekly_df, prod_mix_df, camp_mat_df, curation_df = load_all_data(str(ARTIFACT_DIR))
 except FileNotFoundError as exc:
     st.error(
         f"File CSV tidak ditemukan: {exc}\n\n"
-        "Pastikan file hasil ekspor Bab 9 tersedia di root repo atau di folder `output_artifacts/`: "
-        "`hh_master_clustered.csv`, `weekly_trend.csv`, `segment_product_mix.csv`, dan `segment_campaign_efficiency.csv`."
+        "Pastikan file di folder `output_artifacts/` tersedia: "
+        "`clean_households_clustered.csv`, `weekly_trends.csv`, `segment_product_mix.csv`, "
+        "dan `segment_campaign_matrix.csv`."
     )
     st.stop()
+
+pkl_models = load_pkl_models(str(ARTIFACT_DIR))
 
 all_segments = sorted(hh_df["segment_name"].unique().tolist())
 all_camp_types = sorted(camp_mat_df["campaign_type"].unique().tolist())
@@ -499,19 +518,23 @@ tab1, tab2, tab3, tab4 = st.tabs([
 # TAB 1 — EXECUTIVE OVERVIEW
 # ==============================================================================
 with tab1:
-    total_sales = hh_filt["monetary"].sum()
-    active_hh = hh_filt["household_id"].nunique()
-    total_baskets = hh_filt["frequency"].sum()
+    total_sales = float(hh_filt["monetary"].sum())
+    active_hh = int(hh_filt["household_id"].nunique())
+    total_baskets = float(hh_filt["frequency"].sum())
 
-    total_disc = hh_filt["total_discount"].sum() if "total_discount" in hh_filt.columns else weekly_filt["total_discount"].sum()
+    total_disc = (
+        float(hh_filt["total_discount"].sum())
+        if "total_discount" in hh_filt.columns
+        else float(weekly_filt["total_discount"].sum())
+    )
     if "total_gross" in hh_filt.columns and hh_filt["total_gross"].sum() > 0:
         disc_pct = (total_disc / hh_filt["total_gross"].sum()) * 100
     else:
         disc_pct = (total_disc / max(total_sales + total_disc, 1e-9)) * 100
 
-    avg_red_pct = hh_filt["redemption_rate"].mean() * 100
+    avg_red_pct = float(hh_filt["redemption_rate"].mean() * 100) if not hh_filt.empty else 0.0
     share_hh_pct = (active_hh / max(hh_df["household_id"].nunique(), 1)) * 100
-    redeemer_share_pct = hh_filt["is_redeemer"].mean() * 100
+    redeemer_share_pct = float(hh_filt["is_redeemer"].mean() * 100) if not hh_filt.empty else 0.0
 
     c1, c2, c3, c4 = st.columns(4)
     with c1:
@@ -603,25 +626,27 @@ with tab1:
                 .sort_values("total_sales", ascending=False)
             )
 
-            fig_donut = px.pie(
-                seg_rev,
-                names="segment_name",
-                values="total_sales",
-                hole=0.56,
-                color="segment_name",
-                color_discrete_map=seg_color_map,
-                custom_data=["n_hh", "avg_basket"],
-            )
-            fig_donut.update_traces(
-                textposition="inside",
-                textinfo="percent",
-                hovertemplate=(
-                    "<b>%{label}</b><br>"
-                    "Omzet: $%{value:,.0f} (%{percent})<br>"
-                    "Rumah Tangga: %{customdata[0][0]:,}<br>"
-                    "Avg Basket: $%{customdata[0][1]:,.2f}"
-                    "<extra></extra>"
-                ),
+            hover_texts = [
+                f"<b>{r['segment_name']}</b><br>"
+                f"Omzet: ${r['total_sales']:,.0f}<br>"
+                f"Rumah Tangga: {int(r['n_hh']):,}<br>"
+                f"Avg Basket: ${r['avg_basket']:,.2f}"
+                for _, r in seg_rev.iterrows()
+            ]
+
+            fig_donut = go.Figure(
+                data=[
+                    go.Pie(
+                        labels=seg_rev["segment_name"],
+                        values=seg_rev["total_sales"],
+                        hole=0.56,
+                        marker=dict(colors=[seg_color_map[s] for s in seg_rev["segment_name"]]),
+                        textposition="inside",
+                        textinfo="percent",
+                        hovertext=hover_texts,
+                        hovertemplate="%{hovertext} (%{percent})<extra></extra>",
+                    )
+                ]
             )
             fig_donut.update_layout(
                 legend=dict(
@@ -635,15 +660,17 @@ with tab1:
             style_plotly(fig_donut, height=390)
             st.plotly_chart(fig_donut, use_container_width=True)
 
-    top_seg_row = seg_rev.iloc[0]
-    top_seg_share = (top_seg_row["total_sales"] / max(total_sales, 1e-9)) * 100
-    peak_week_row = weekly_agg.sort_values("sales_value", ascending=False).iloc[0]
-    render_insight(
-        f"Segmen <b>{top_seg_row['segment_name']}</b> menyumbang <b>{top_seg_share:.1f}%</b> "
-        f"({fmt_currency_short(top_seg_row['total_sales'])}) dari total penjualan terfilter. "
-        f"Puncak penjualan tercatat pada <b>Minggu ke-{int(peak_week_row['week'])}</b> "
-        f"({fmt_currency_short(peak_week_row['sales_value'])}); fokuskan retensi pada segmen inti sembari menjaga efisiensi diskon di luar periode puncak."
-    )
+    if not seg_rev.empty and not weekly_agg.empty:
+        top_seg_row = seg_rev.iloc[0]
+        top_seg_share = (top_seg_row["total_sales"] / max(total_sales, 1e-9)) * 100
+        peak_week_row = weekly_agg.sort_values("sales_value", ascending=False).iloc[0]
+        render_insight(
+            f"Segmen <b>{top_seg_row['segment_name']}</b> menyumbang <b>{top_seg_share:.1f}%</b> "
+            f"({fmt_currency_short(top_seg_row['total_sales'])}) dari total penjualan terfilter. "
+            f"Puncak penjualan tercatat pada <b>Minggu ke-{int(peak_week_row['week'])}</b> "
+            f"({fmt_currency_short(peak_week_row['sales_value'])}); fokuskan retensi pada segmen inti "
+            f"sembari menjaga efisiensi diskon di luar periode puncak."
+        )
 
 
 # ==============================================================================
@@ -667,8 +694,12 @@ with tab2:
             st.markdown("#### Peta Persebaran Klaster (PCA / RFM)")
             a1, a2, a3, a4 = st.columns([1, 1, 1, 0.9])
             x_col = a1.selectbox("Sumbu X", axis_keys, index=0, format_func=lambda k: axis_map[k])
-            y_col = a2.selectbox("Sumbu Y", axis_keys, index=min(1, len(axis_keys) - 1), format_func=lambda k: axis_map[k])
-            z_col = a3.selectbox("Sumbu Z (3D)", axis_keys, index=min(2, len(axis_keys) - 1), format_func=lambda k: axis_map[k])
+            y_col = a2.selectbox(
+                "Sumbu Y", axis_keys, index=min(1, len(axis_keys) - 1), format_func=lambda k: axis_map[k]
+            )
+            z_col = a3.selectbox(
+                "Sumbu Z (3D)", axis_keys, index=min(2, len(axis_keys) - 1), format_func=lambda k: axis_map[k]
+            )
             dim_mode = a4.radio("Mode", ["2D", "3D"], horizontal=True)
 
             if dim_mode == "2D":
@@ -729,22 +760,16 @@ with tab2:
             seg_a = r1.selectbox("Segmen A", all_segments, index=0, key="radar_seg_a")
             seg_b = r2.selectbox("Segmen B", all_segments, index=min(1, len(all_segments) - 1), key="radar_seg_b")
 
-            radar_cols = [
-                "monetary",
-                "frequency",
-                "avg_basket_value",
-                "disc_ratio",
-                "redemption_rate",
-                "private_brand_ratio",
+            radar_spec = [
+                ("monetary", "Monetary"),
+                ("frequency", "Frequency"),
+                ("avg_basket_value", "Avg Basket"),
+                ("disc_ratio", "Disc Ratio"),
+                ("redemption_rate", "Redemption"),
+                ("private_brand_ratio", "Private Brand"),
             ]
-            radar_labels = [
-                "Monetary",
-                "Frequency",
-                "Avg Basket",
-                "Disc Ratio",
-                "Redemption",
-                "Private Brand",
-            ]
+            radar_cols = [c for c, _ in radar_spec if c in hh_df.columns]
+            radar_labels = [lbl for c, lbl in radar_spec if c in hh_df.columns]
 
             seg_means = hh_df.groupby("segment_name")[radar_cols].mean()
             denom = (seg_means.max() - seg_means.min()).replace(0, 1)
@@ -900,34 +925,37 @@ with tab3:
             )
             rr_col = "pair_redemption_rate_%" if "Pair" in denom_choice else "hh_redemption_rate_%"
 
-            pivot_hm = (
-                camp_filt.pivot(index="segment_name", columns="campaign_type", values=rr_col)
-                .fillna(0.0)
-            )
-            z_vals = pivot_hm.values
-            text_vals = [[f"{v:.2f}%" for v in row] for row in z_vals]
-
-            fig_hm = go.Figure(
-                data=go.Heatmap(
-                    z=z_vals,
-                    x=pivot_hm.columns.tolist(),
-                    y=pivot_hm.index.tolist(),
-                    text=text_vals,
-                    texttemplate="%{text}",
-                    textfont=dict(size=13, color="#132A13"),
-                    colorscale=GREEN_CREAM_SCALE,
-                    colorbar=dict(title="Redemption (%)"),
-                    hovertemplate=(
-                        "Segmen: <b>%{y}</b><br>"
-                        "Tipe Kampanye: <b>%{x}</b><br>"
-                        "Redemption Rate: <b>%{z:.2f}%</b>"
-                        "<extra></extra>"
-                    ),
+            if camp_filt.empty:
+                st.info("Tidak ada data kampanye untuk kombinasi filter saat ini.")
+            else:
+                pivot_hm = (
+                    camp_filt.pivot(index="segment_name", columns="campaign_type", values=rr_col)
+                    .fillna(0.0)
                 )
-            )
-            fig_hm.update_layout(xaxis_title="Tipe Kampanye", yaxis_title="")
-            style_plotly(fig_hm, height=360)
-            st.plotly_chart(fig_hm, use_container_width=True)
+                z_vals = pivot_hm.values
+                text_vals = [[f"{v:.2f}%" for v in r] for r in z_vals]
+
+                fig_hm = go.Figure(
+                    data=go.Heatmap(
+                        z=z_vals,
+                        x=pivot_hm.columns.tolist(),
+                        y=pivot_hm.index.tolist(),
+                        text=text_vals,
+                        texttemplate="%{text}",
+                        textfont=dict(size=13, color="#132A13"),
+                        colorscale=GREEN_CREAM_SCALE,
+                        colorbar=dict(title="Redemption (%)"),
+                        hovertemplate=(
+                            "Segmen: <b>%{y}</b><br>"
+                            "Tipe Kampanye: <b>%{x}</b><br>"
+                            "Redemption Rate: <b>%{z:.2f}%</b>"
+                            "<extra></extra>"
+                        ),
+                    )
+                )
+                fig_hm.update_layout(xaxis_title="Tipe Kampanye", yaxis_title="")
+                style_plotly(fig_hm, height=360)
+                st.plotly_chart(fig_hm, use_container_width=True)
 
     with col_sc_disc:
         with st.container(border=True):
@@ -940,7 +968,11 @@ with tab3:
                 color_discrete_map=seg_color_map,
                 custom_data=["household_id", "monetary", "frequency"],
                 opacity=0.68,
-                labels={"disc_ratio": "Rasio Diskon", "avg_basket_value": "Avg Basket Value ($)", "segment_name": ""},
+                labels={
+                    "disc_ratio": "Rasio Diskon",
+                    "avg_basket_value": "Avg Basket Value ($)",
+                    "segment_name": "",
+                },
             )
             fig_disc.update_traces(
                 marker=dict(size=6),
@@ -978,15 +1010,20 @@ with tab3:
             style_plotly(fig_disc, height=400)
             st.plotly_chart(fig_disc, use_container_width=True)
 
-    best_pair = camp_filt.sort_values(rr_col, ascending=False).iloc[0]
-    render_insight(
-        f"Kombinasi paling efektif saat ini adalah <b>{best_pair['segment_name']} × {best_pair['campaign_type']}</b> "
-        f"dengan <i>redemption rate</i> <b>{best_pair[rr_col]:.2f}%</b> "
-        f"({int(best_pair['n_redeemed_pairs']):,} dari {int(best_pair['n_targeted_pairs']):,} pasangan target). "
-        f"Korelasi antara rasio diskon dan nilai keranjang tercatat <b>r = {corr_val:.2f}</b>."
-    )
+    if not camp_filt.empty:
+        best_pair = camp_filt.sort_values(rr_col, ascending=False).iloc[0]
+        pair_detail = ""
+        if "n_redeemed_pairs" in best_pair and "n_targeted_pairs" in best_pair:
+            pair_detail = (
+                f" ({int(best_pair['n_redeemed_pairs']):,} dari "
+                f"{int(best_pair['n_targeted_pairs']):,} pasangan target)"
+            )
+        render_insight(
+            f"Kombinasi paling efektif saat ini adalah <b>{best_pair['segment_name']} × {best_pair['campaign_type']}</b> "
+            f"dengan <i>redemption rate</i> <b>{best_pair[rr_col]:.2f}%</b>{pair_detail}. "
+            f"Korelasi antara rasio diskon dan nilai keranjang tercatat <b>r = {corr_val:.2f}</b>."
+        )
 
-    # Tampilkan Panduan Kurasi Kupon (Bab 7C) jika file tersedia
     if not curation_df.empty:
         with st.container(border=True):
             st.markdown("#### 🎟️ Panduan Kurasi Kupon & Afinitas Kategori per Segmen")
@@ -1018,10 +1055,8 @@ with tab3:
             ]
             if c in export_df.columns
         ]
-        export_ready = export_df[export_cols].sort_values(
-            by="pred_redeem_prob" if "pred_redeem_prob" in export_cols else "monetary",
-            ascending=False,
-        )
+        sort_col = "pred_redeem_prob" if "pred_redeem_prob" in export_cols else "monetary"
+        export_ready = export_df[export_cols].sort_values(by=sort_col, ascending=False)
 
         e2.write("")
         e2.download_button(
@@ -1067,37 +1102,116 @@ with tab4:
                     p2.metric("Frequency", f"{int(row['frequency'])} baskets")
                     p3, p4 = st.columns(2)
                     p3.metric("Monetary", f"${row['monetary']:,.2f}")
-                    p4.metric("Disc Ratio", f"{row['disc_ratio']*100:.1f}%")
+                    p4.metric("Disc Ratio", f"{row['disc_ratio'] * 100:.1f}%")
                     st.caption(
                         f"Usia: **{row.get('age', 'Unknown')}** | Income: **{row.get('income', 'Unknown')}** | "
-                        f"Komposisi: **{row.get('household_comp', 'Unknown')}** | Dept Dominan: **{row.get('dominant_dept', 'UNKNOWN')}**"
+                        f"Komposisi: **{row.get('household_comp', 'Unknown')}** | "
+                        f"Dept Dominan: **{row.get('dominant_dept', 'UNKNOWN')}**"
                     )
 
-            pred_seg = row["segment_name"]
-            pred_prob = float(row["pred_redeem_prob"]) if "pred_redeem_prob" in row and pd.notna(row["pred_redeem_prob"]) else float(row["redemption_rate"])
+            pred_seg = str(row["segment_name"])
+            if "pred_redeem_prob" in row and pd.notna(row["pred_redeem_prob"]):
+                pred_prob = float(row["pred_redeem_prob"])
+            else:
+                pred_prob = float(row["redemption_rate"])
             rec_camp, rec_rate = best_campaign_for_segment(pred_seg)
-            distance_note = "Data aktual pada dataset terklasterisasi (skor Regresi Logistik)."
+            active_rec = float(row["recency_days"])
+            active_freq = float(row["frequency"])
+            active_mon = float(row["monetary"])
+            active_disc = float(row["disc_ratio"])
+            distance_note = "Data aktual pada dataset terklasterisasi."
 
         else:
+            # --- FIX: SLIDER INPUT WHAT-IF (in_rec, in_freq, in_mon, in_disc) ---
+            with col_in:
+                with st.container(border=True):
+                    st.markdown("#### Atur Profil Pelanggan (What-If)")
+
+                    rec_min = int(hh_df["recency_days"].min())
+                    rec_max = int(hh_df["recency_days"].max())
+                    if rec_max <= rec_min:
+                        rec_max = rec_min + 1
+                    rec_med = int(np.clip(hh_df["recency_days"].median(), rec_min, rec_max))
+
+                    freq_min = int(hh_df["frequency"].min())
+                    freq_max = int(hh_df["frequency"].max())
+                    if freq_max <= freq_min:
+                        freq_max = freq_min + 1
+                    freq_med = int(np.clip(hh_df["frequency"].median(), freq_min, freq_max))
+
+                    mon_min = float(hh_df["monetary"].min())
+                    mon_max = float(hh_df["monetary"].max())
+                    if mon_max <= mon_min:
+                        mon_max = mon_min + 10.0
+                    mon_med = float(np.clip(hh_df["monetary"].median(), mon_min, mon_max))
+
+                    disc_max = float(min(100.0, max(50.0, hh_df["disc_ratio"].max() * 100.0)))
+                    disc_med = float(np.clip(hh_df["disc_ratio"].median() * 100.0, 0.0, disc_max))
+
+                    in_rec = st.slider(
+                        "Recency (Hari sejak belanja terakhir)",
+                        min_value=rec_min,
+                        max_value=rec_max,
+                        value=rec_med,
+                        step=1,
+                        key="whatif_rec",
+                    )
+                    in_freq = st.slider(
+                        "Frequency (Jumlah keranjang belanja)",
+                        min_value=freq_min,
+                        max_value=freq_max,
+                        value=freq_med,
+                        step=1,
+                        key="whatif_freq",
+                    )
+                    in_mon = st.slider(
+                        "Monetary (Total belanja, $)",
+                        min_value=mon_min,
+                        max_value=mon_max,
+                        value=mon_med,
+                        step=max(1.0, float(round((mon_max - mon_min) / 200.0, 0))),
+                        key="whatif_mon",
+                    )
+                    in_disc_pct = st.slider(
+                        "Discount Ratio (%)",
+                        min_value=0.0,
+                        max_value=disc_max,
+                        value=disc_med,
+                        step=0.5,
+                        key="whatif_disc",
+                    )
+                    in_disc = in_disc_pct / 100.0
+                    st.caption(f"Estimasi Avg Basket Value: **${in_mon / max(in_freq, 1):,.2f}**")
+
+            active_rec = float(in_rec)
+            active_freq = float(in_freq)
+            active_mon = float(in_mon)
+            active_disc = float(in_disc)
+
             # Prediksi menggunakan model .pkl asli (dengan fallback aman ke jarak centroid)
             used_pkl = False
-            if "kproto" in pkl_models and "scaler" in pkl_models and "meta" in pkl_models:
+            if isinstance(pkl_models, dict) and all(
+                k in pkl_models and pkl_models[k] is not None
+                for k in ("kproto", "scaler", "meta")
+            ):
                 try:
                     meta = pkl_models["meta"]
                     num_feats = meta.get("num_features", ["recency_days", "frequency", "monetary", "disc_ratio"])
                     skew_cols = meta.get("skew_cols", ["recency_days", "frequency", "monetary"])
                     cat_feats = meta.get("cat_features", [])
-                    cat_indices = meta.get("cat_indices", [])
+                    cat_indices = meta.get(
+                        "cat_indices",
+                        list(range(len(num_feats), len(num_feats) + len(cat_feats))),
+                    )
                     seg_map = meta.get("segment_map", {})
 
-                    # Susun input numerik sesuai urutan fitur training
-                    abv_est = in_mon / max(in_freq, 1)
+                    abv_est = active_mon / max(active_freq, 1.0)
                     input_vals = {
-                        "recency_days": in_rec,
-                        "frequency": in_freq,
-                        "monetary": in_mon,
+                        "recency_days": active_rec,
+                        "frequency": active_freq,
+                        "monetary": active_mon,
                         "avg_basket_value": abv_est,
-                        "disc_ratio": in_disc,
+                        "disc_ratio": active_disc,
                         "private_brand_share": float(hh_df["private_brand_ratio"].median()),
                         "private_brand_ratio": float(hh_df["private_brand_ratio"].median()),
                         "campaign_redemption_rate": float(hh_df["redemption_rate"].median()),
@@ -1106,42 +1220,101 @@ with tab4:
                     x_num = pd.DataFrame([[input_vals.get(c, 0.0) for c in num_feats]], columns=num_feats)
                     for sc in skew_cols:
                         if sc in x_num.columns:
-                            x_num[sc] = np.log1p(np.maximum(x_num[sc], 0))
+                            x_num[sc] = np.log1p(np.maximum(x_num[sc], 0.0))
                     x_num_sc = pkl_models["scaler"].transform(x_num)
 
-                    # Gabungkan fitur kategorikal (pakai modus populasi jika tidak di-input manual)
+                    # Susun array dtype=object agar kolom numerik tetap float & kategorikal tetap str
                     if cat_feats:
-                        x_cat = np.array([[str(hh_df[c].mode().iloc[0]) if c in hh_df.columns else "GROCERY" for c in cat_feats]])
-                        x_full = np.hstack([x_num_sc, x_cat])
+                        cat_vals = [
+                            str(hh_df[c].mode().iloc[0]) if c in hh_df.columns and not hh_df[c].mode().empty else "GROCERY"
+                            for c in cat_feats
+                        ]
+                        x_full = np.empty((1, x_num_sc.shape[1] + len(cat_vals)), dtype=object)
+                        x_full[:, : x_num_sc.shape[1]] = x_num_sc
+                        x_full[:, x_num_sc.shape[1] :] = np.array([cat_vals], dtype=object)
                     else:
                         x_full = x_num_sc
 
                     cluster_id = int(pkl_models["kproto"].predict(x_full, categorical=cat_indices)[0])
-                    pred_seg = seg_map.get(cluster_id, f"Cluster {cluster_id}")
+                    pred_seg = str(seg_map.get(cluster_id, seg_map.get(str(cluster_id), f"Cluster {cluster_id}")))
                     used_pkl = True
                     distance_note = "Prediksi real-time menggunakan model K-Prototypes (.pkl)."
-                except Exception:
+                except Exception as e:
                     used_pkl = False
+                    fallback_reason = str(e)
+            else:
+                fallback_reason = pkl_models.get("load_error", "Artefak .pkl belum lengkap.")
 
             if not used_pkl:
-                # Fallback jika versi library .pkl berbeda di server
                 feat_cols = ["recency_days", "frequency", "monetary", "disc_ratio"]
                 means = hh_df[feat_cols].mean()
                 stds = hh_df[feat_cols].std().replace(0, 1)
                 centroids_z = (hh_df.groupby("segment_name")[feat_cols].mean() - means) / stds
-                user_vec = pd.Series({"recency_days": in_rec, "frequency": in_freq, "monetary": in_mon, "disc_ratio": in_disc})
+                user_vec = pd.Series(
+                    {
+                        "recency_days": active_rec,
+                        "frequency": active_freq,
+                        "monetary": active_mon,
+                        "disc_ratio": active_disc,
+                    }
+                )
                 dists = np.sqrt(((centroids_z - (user_vec - means) / stds) ** 2).sum(axis=1))
-                pred_seg = dists.idxmin()
-                distance_note = f"Jarak Euclidean terstandarisasi ke centroid segmen: {float(dists.min()):.2f}"
+                pred_seg = str(dists.idxmin())
+                distance_note = (
+                    f"Fallback jarak Euclidean terstandarisasi ke centroid segmen: {float(dists.min()):.2f} "
+                    f"(info: {fallback_reason})"
+                )
 
-            # Skor probabilitas redeem (pakai logit_balanced_model.pkl jika ada, else rata-rata segmen)
             seg_sub = hh_df[hh_df["segment_name"] == pred_seg]
-            pred_prob = (
-                float(seg_sub["pred_redeem_prob"].mean())
-                if "pred_redeem_prob" in seg_sub.columns
-                else float(seg_sub["is_redeemer"].mean())
-            )
+            if not seg_sub.empty:
+                pred_prob = (
+                    float(seg_sub["pred_redeem_prob"].mean())
+                    if "pred_redeem_prob" in seg_sub.columns and seg_sub["pred_redeem_prob"].notna().any()
+                    else float(seg_sub["is_redeemer"].mean())
+                )
+            else:
+                pred_prob = float(hh_df["is_redeemer"].mean())
             rec_camp, rec_rate = best_campaign_for_segment(pred_seg)
+
+        # --- FIX: RENDER HASIL PREDIKSI DI col_out UNTUK KEDUA MODE ---
+        with col_out:
+            seg_hex = seg_color_map.get(pred_seg, "#2D6A4F")
+            st.markdown(
+                f"""
+                <div class="pred-card" style="border-left-color: {seg_hex};">
+                    <div class="kpi-label">Hasil Prediksi Segmen</div>
+                    <h3>{pred_seg}</h3>
+                    <p><strong>Rekomendasi Kampanye:</strong> {rec_camp} (<em>{rec_rate:.2f}%</em> historis redemption)</p>
+                    <p><strong>Estimasi Probabilitas Redeem:</strong> {pred_prob * 100:.1f}%</p>
+                    <p style="font-size:0.82rem; color:#6B7280; margin-top:0.55rem;">{distance_note}</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+            seg_bench = hh_df[hh_df["segment_name"] == pred_seg]
+            if not seg_bench.empty:
+                with st.container(border=True):
+                    st.markdown(f"#### Perbandingan vs Rata-Rata {pred_seg}")
+                    b1, b2 = st.columns(2)
+                    avg_m = float(seg_bench["monetary"].mean())
+                    avg_f = float(seg_bench["frequency"].mean())
+                    avg_r = float(seg_bench["recency_days"].mean())
+                    avg_d = float(seg_bench["disc_ratio"].mean() * 100)
+
+                    b1.metric("Monetary", f"${active_mon:,.0f}", f"{active_mon - avg_m:+,.0f} vs avg segmen")
+                    b2.metric("Frequency", f"{active_freq:,.0f}", f"{active_freq - avg_f:+,.1f} vs avg segmen")
+                    b1.metric(
+                        "Recency",
+                        f"{active_rec:,.0f} hari",
+                        f"{active_rec - avg_r:+,.1f} vs avg segmen",
+                        delta_color="inverse",
+                    )
+                    b2.metric(
+                        "Disc Ratio",
+                        f"{active_disc * 100:.1f}%",
+                        f"{active_disc * 100 - avg_d:+.1f} pp vs avg segmen",
+                    )
 
     # --------------------------------------------------------------------------
     # SUB-TAB 2: TARGETING SIMULATOR
@@ -1172,13 +1345,13 @@ with tab4:
             st.warning("Pilih minimal 1 segmen target untuk menjalankan simulasi.")
         else:
             n_mass = len(hh_df)
-            est_sales_mass = (n_mass * mass_resp) * hh_df["avg_basket_value"].mean()
-            disc_burden_mass = (est_sales_mass * hh_df["disc_ratio"].mean()) + (n_mass * op_cost)
+            est_sales_mass = (n_mass * mass_resp) * float(hh_df["avg_basket_value"].mean())
+            disc_burden_mass = (est_sales_mass * float(hh_df["disc_ratio"].mean())) + (n_mass * op_cost)
 
             t_df = hh_df[hh_df["segment_name"].isin(sim_segs)]
             n_target = len(t_df)
-            est_sales_target = (n_target * target_resp) * t_df["avg_basket_value"].mean()
-            disc_burden_target = (est_sales_target * t_df["disc_ratio"].mean()) + (n_target * op_cost)
+            est_sales_target = (n_target * target_resp) * float(t_df["avg_basket_value"].mean())
+            disc_burden_target = (est_sales_target * float(t_df["disc_ratio"].mean())) + (n_target * op_cost)
 
             savings = disc_burden_mass - disc_burden_target
             reach_cut = ((n_mass - n_target) / max(n_mass, 1)) * 100
